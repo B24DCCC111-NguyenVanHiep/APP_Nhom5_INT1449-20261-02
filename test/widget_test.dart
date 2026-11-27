@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:step_tracker/app.dart';
 import 'package:step_tracker/data/fake_auth_repository.dart';
