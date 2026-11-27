@@ -1,8 +1,3 @@
-// FILE NÀY ĐỂ LÀM GÌ: Tính số bước tăng thêm, xét đạt mục tiêu, tính phần trăm tiến độ.
-// Người phụ trách: Người 1
-
-/// NGƯỜI 1. Logic thuần, không phụ thuộc Flutter, để unit test.
-
 class StepCalculator {
   const StepCalculator();
 

@@ -1,10 +1,6 @@
-// FILE NÀY ĐỂ LÀM GÌ: Kiểm tra các phép tính của StepCalculator.
-// Người phụ trách: Người 1
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:step_tracker/logic/step_calculator.dart';
 
-// NGƯỜI 1. Test thuần Dart cho StepCalculator, gồm cả các trường hợp biên.
 void main() {
   const calc = StepCalculator();
 
