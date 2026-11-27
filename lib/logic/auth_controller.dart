@@ -1,39 +1,32 @@
-// FILE NÀY ĐỂ LÀM GÌ: Trạng thái đăng nhập + kiểm tra dữ liệu nhập cho đăng ký/đăng nhập.
-// Người phụ trách: Người 3 (phần mở rộng ngoài phân công)
-
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
 import '../data/auth_repository.dart';
-import '../models/user_account.dart';
+import '../data/firebase_auth_repository.dart';
+import '../models/app_user.dart';
 import '../ui/strings.dart';
 
 enum AuthStatus { loading, unauthenticated, authenticated, error }
 
-/// NGƯỜI 3 (mở rộng). Controller của đăng nhập; không import widget, repository truyền qua constructor.
-///
-/// Hai loại lỗi tách riêng để UI dễ xử lý:
-/// - [status] == error + [errorMessage]: KHÔNG đọc được phiên đã lưu lúc khởi động (AuthGate hiện nút Thử lại).
-/// - [formError]: lỗi của một lần bấm Đăng nhập/Đăng ký (sai mật khẩu, trùng email...), status vẫn là unauthenticated.
 class AuthController extends ChangeNotifier {
   AuthController({required this.repository});
 
   final AuthRepository repository;
 
   AuthStatus status = AuthStatus.loading;
-  UserAccount? user;
+  AppUser? user;
   String? errorMessage;
   String? formError;
+  String? kickOutMessage;
   bool busy = false;
 
-  StreamSubscription<UserAccount?>? _sub;
   bool _disposed = false;
+  StreamSubscription<bool>? _sessionSub;
 
   static const int minPasswordLength = 8;
   static final RegExp _emailPattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$');
 
-  // ---- Kiểm tra dữ liệu nhập (trả null nếu hợp lệ). UI dùng lại cho validator của Form. ----
   static String? validateName(String? v) =>
       (v == null || v.trim().length < 2) ? AppStrings.authNameEmpty : null;
 
@@ -44,27 +37,23 @@ class AuthController extends ChangeNotifier {
   }
 
   static String? validatePassword(String? v) =>
-      (v == null || v.length < minPasswordLength) ? AppStrings.authPasswordShort : null;
+      (v == null || v.length < minPasswordLength)
+          ? AppStrings.authPasswordShort
+          : null;
 
   static String? validateConfirm(String? password, String? confirm) =>
       password == confirm ? null : AppStrings.authConfirmMismatch;
 
-  // ---- Vòng đời ----
-
-  /// Đọc phiên đã lưu rồi nghe thay đổi. Gọi lại được (nút Thử lại).
   Future<void> start() async {
     if (_disposed) return;
-    final old = _sub;
-    _sub = null;
-    await old?.cancel(); // await đầu tiên: notify đầu không chạy đồng bộ lúc build
+    await Future<void>.value();
     if (_disposed) return;
     status = AuthStatus.loading;
     errorMessage = null;
     notifyListeners();
     try {
-      final current = await repository.currentUser();
+      final current = await repository.getCurrentUser();
       if (_disposed) return;
-      _sub = repository.authChanges.listen(_apply);
       _apply(current);
     } on AuthException catch (e) {
       _startFailed(e.message);
@@ -77,7 +66,8 @@ class AuthController extends ChangeNotifier {
     final problem = validateEmail(email) ??
         (password.isEmpty ? AppStrings.authPasswordEmpty : null);
     if (problem != null) return _reject(problem);
-    return _run(() => repository.signIn(email: email.trim(), password: password));
+    return _run(
+        () => repository.login(email: email.trim(), password: password));
   }
 
   Future<bool> signUp({
@@ -92,17 +82,20 @@ class AuthController extends ChangeNotifier {
         validateConfirm(password, confirmPassword);
     if (problem != null) return _reject(problem);
     return _run(
-      () => repository.signUp(
-        displayName: displayName.trim(),
+      () => repository.register(
+        name: displayName.trim(),
         email: email.trim(),
         password: password,
       ),
     );
   }
 
-  Future<void> signOut() async {
+  Future<void> signOut({String? reason}) async {
+    await _sessionSub?.cancel();
+    _sessionSub = null;
     try {
-      await repository.signOut();
+      await repository.logout();
+      kickOutMessage = reason;
       _apply(null);
     } on AuthException catch (e) {
       formError = e.message;
@@ -113,11 +106,14 @@ class AuthController extends ChangeNotifier {
     }
   }
 
-  /// Xoá lỗi form khi người dùng gõ lại. Chỉ báo UI khi thật sự có lỗi để tránh rebuild thừa.
   void clearError() {
     if (formError == null) return;
     formError = null;
     notifyListeners();
+  }
+
+  void clearKickOutMessage() {
+    kickOutMessage = null;
   }
 
   @override
@@ -128,13 +124,26 @@ class AuthController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    final s = _sub;
-    _sub = null;
-    if (s != null) unawaited(s.cancel());
+    _sessionSub?.cancel();
     super.dispose();
   }
 
-  // ---- Nội bộ ----
+  void _watchSingleSession(AppUser? account) {
+    _sessionSub?.cancel();
+    _sessionSub = null;
+
+    if (account == null) return;
+    final repo = repository;
+    if (repo is! FirebaseAuthRepository) return;
+
+    _sessionSub = repo.watchSessionKicked(account.id).listen((kicked) {
+      if (kicked && !_disposed && user?.id == account.id) {
+        signOut(
+          reason: 'Tài khoản đã được đăng nhập trên thiết bị khác.',
+        );
+      }
+    });
+  }
 
   Future<bool> _reject(String message) async {
     formError = message;
@@ -142,10 +151,11 @@ class AuthController extends ChangeNotifier {
     return false;
   }
 
-  Future<bool> _run(Future<UserAccount> Function() action) async {
-    if (busy) return false; // chặn bấm đúp
+  Future<bool> _run(Future<AppUser> Function() action) async {
+    if (busy) return false;
     busy = true;
     formError = null;
+    kickOutMessage = null;
     notifyListeners();
     try {
       final account = await action();
@@ -165,11 +175,16 @@ class AuthController extends ChangeNotifier {
     }
   }
 
-  void _apply(UserAccount? account) {
+  void _apply(AppUser? account) {
     user = account;
-    status = account == null ? AuthStatus.unauthenticated : AuthStatus.authenticated;
-    if (account != null) formError = null;
+    status =
+        account == null ? AuthStatus.unauthenticated : AuthStatus.authenticated;
+    if (account != null) {
+      formError = null;
+      kickOutMessage = null;
+    }
     notifyListeners();
+    _watchSingleSession(account);
   }
 
   void _startFailed(String message) {

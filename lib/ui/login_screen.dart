@@ -1,6 +1,3 @@
-// FILE NÀY ĐỂ LÀM GÌ: Màn hình đăng nhập (hiện khi vào Thử thách mà chưa có tài khoản).
-// Người phụ trách: Người 3 (phần mở rộng ngoài phân công)
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -9,9 +6,6 @@ import 'register_screen.dart';
 import 'strings.dart';
 import 'widgets/state_views.dart';
 
-/// NGƯỜI 3 (mở rộng). Form đăng nhập. Không chứa logic nghiệp vụ: kiểm tra dữ liệu
-/// dùng hàm tĩnh của AuthController, đăng nhập gọi controller.signIn.
-/// Có lối thoát "Dùng thử không cần tài khoản" để về màn chính.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -34,7 +28,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    // Thành công thì AuthGate tự đổi sang màn Thử thách, không cần điều hướng ở đây.
     await context.read<AuthController>().signIn(
           email: _email.text,
           password: _password.text,
@@ -122,13 +115,6 @@ class _LoginScreenState extends State<LoginScreen> {
                       onPressed: auth.busy ? null : _openRegister,
                       style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
                       child: const Text(AppStrings.goRegister),
-                    ),
-                    OutlinedButton(
-                      onPressed: () => Navigator.of(context).maybePop(),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(48),
-                      ),
-                      child: const Text(AppStrings.guestButton),
                     ),
                   ],
                 ),

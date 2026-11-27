@@ -279,7 +279,6 @@ void main() {
       h.repo.lastSensor = 1000;
       await h.controller.start();
       h.sensor.emit(1100);
-      await pumpEventQueue();
       h.now = DateTime(2026, 11, 17, 0, 0, 1);
       h.sensor.emit(1101);
       await pumpEventQueue();

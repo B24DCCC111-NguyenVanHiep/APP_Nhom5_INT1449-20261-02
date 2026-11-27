@@ -1,6 +1,3 @@
-// FILE NÀY ĐỂ LÀM GÌ: Màn hình tạo tài khoản mới (chỉ cần khi muốn vào Thử thách).
-// Người phụ trách: Người 3 (phần mở rộng ngoài phân công)
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -8,8 +5,6 @@ import '../logic/auth_controller.dart';
 import 'strings.dart';
 import 'widgets/state_views.dart';
 
-/// NGƯỜI 3 (mở rộng). Form đăng ký: họ tên, email, mật khẩu (>= 8 ký tự), xác nhận.
-/// Đăng ký thành công thì tự pop; AuthGate bên dưới đã đổi sang màn Thử thách.
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
 

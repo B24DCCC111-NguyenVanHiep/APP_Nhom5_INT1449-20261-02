@@ -1,16 +1,10 @@
-// FILE NÀY ĐỂ LÀM GÌ: Bản lưu tạm trong bộ nhớ để người khác dùng khi SQLite chưa xong.
-// Người phụ trách: Người 2
-
 import '../models/daily_steps.dart';
 import 'step_repository.dart';
 
-/// NGƯỜI 2. Bản giả trong bộ nhớ, để người 3, 4 làm giao diện khi SQLite chưa xong.
-/// Cài đặt bằng Map<String, DailySteps> (key = DailySteps.key).
 class InMemoryStepRepository implements StepRepository {
   final Map<String, DailySteps> _days = {};
   int _goal = 8000;
   int? _lastSensorValue;
-  DateTime? _lastGoalNotifiedDay;
 
   @override
   Future<void> saveDay(DailySteps day) async {
@@ -56,13 +50,5 @@ class InMemoryStepRepository implements StepRepository {
   @override
   Future<void> setLastSensorValue(int value) async {
     _lastSensorValue = value;
-  }
-
-  @override
-  Future<DateTime?> getLastGoalNotifiedDay() async => _lastGoalNotifiedDay;
-
-  @override
-  Future<void> setLastGoalNotifiedDay(DateTime day) async {
-    _lastGoalNotifiedDay = DailySteps.dayOf(day);
   }
 }

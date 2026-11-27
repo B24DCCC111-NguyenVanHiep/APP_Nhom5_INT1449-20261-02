@@ -43,3 +43,5 @@ app.*.map.json
 /android/app/release
 # Widget Preview related
 .widget_preview/
+lib/firebase_options.dart
+android/app/google-services.json

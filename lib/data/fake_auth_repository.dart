@@ -1,43 +1,38 @@
-// FILE NÀY ĐỂ LÀM GÌ: Bản tài khoản giả trong bộ nhớ cho test và chế độ demo.
-// Người phụ trách: Người 3 (phần mở rộng ngoài phân công)
-
 import 'dart:async';
 
-import '../models/user_account.dart';
+import '../models/app_user.dart';
 import '../ui/strings.dart';
 import 'auth_repository.dart';
 
-/// NGƯỜI 3 (mở rộng). Chỉ dùng cho test/demo: mật khẩu giữ trong RAM, KHÔNG dùng cho bản thật.
 class FakeAuthRepository implements AuthRepository {
-  FakeAuthRepository({UserAccount? signedIn}) : _current = signedIn;
+  FakeAuthRepository({AppUser? signedIn}) : _current = signedIn;
 
   final Map<String, _Entry> _accounts = {};
-  final StreamController<UserAccount?> _changes =
-      StreamController<UserAccount?>.broadcast();
-  UserAccount? _current;
+  final StreamController<AppUser?> _changes =
+      StreamController<AppUser?>.broadcast();
+  AppUser? _current;
   int _nextId = 1;
 
-  /// Đếm số lần gọi để test xác nhận "dữ liệu sai không chạm tới repository".
   int signUpCalls = 0;
   int signInCalls = 0;
 
-  /// Bật để giả lập kho lưu hỏng.
   bool failWithStorageError = false;
 
   void dispose() => _changes.close();
 
-  @override
-  Stream<UserAccount?> get authChanges => _changes.stream;
+  Stream<AppUser?> get authChanges => _changes.stream;
 
   @override
-  Future<UserAccount?> currentUser() async {
+  Future<AppUser?> getCurrentUser() async {
     _maybeFail();
     return _current;
   }
 
+  Future<AppUser?> currentUser() => getCurrentUser();
+
   @override
-  Future<UserAccount> signUp({
-    required String displayName,
+  Future<AppUser> register({
+    required String name,
     required String email,
     required String password,
   }) async {
@@ -45,11 +40,10 @@ class FakeAuthRepository implements AuthRepository {
     _maybeFail();
     final key = email.trim().toLowerCase();
     if (_accounts.containsKey(key)) throw AuthException(AppStrings.authEmailTaken);
-    final user = UserAccount(
+    final user = AppUser(
       id: 'fake-${_nextId++}',
-      displayName: displayName.trim(),
+      name: name.trim(),
       email: key,
-      createdAt: DateTime(2026, 1, 1),
     );
     _accounts[key] = _Entry(user, password);
     _current = user;
@@ -57,8 +51,18 @@ class FakeAuthRepository implements AuthRepository {
     return user;
   }
 
+  Future<AppUser> signUp({
+    required String displayName,
+    required String email,
+    required String password,
+  }) =>
+      register(name: displayName, email: email, password: password);
+
   @override
-  Future<UserAccount> signIn({required String email, required String password}) async {
+  Future<AppUser> login({
+    required String email,
+    required String password,
+  }) async {
     signInCalls++;
     _maybeFail();
     final entry = _accounts[email.trim().toLowerCase()];
@@ -70,12 +74,18 @@ class FakeAuthRepository implements AuthRepository {
     return entry.user;
   }
 
+  Future<AppUser> signIn({required String email, required String password}) =>
+      login(email: email, password: password);
+
+
   @override
-  Future<void> signOut() async {
+  Future<void> logout() async {
     _maybeFail();
     _current = null;
     _changes.add(null);
   }
+
+  Future<void> signOut() => logout();
 
   void _maybeFail() {
     if (failWithStorageError) throw AuthException(AppStrings.authStorageError);
@@ -84,6 +94,6 @@ class FakeAuthRepository implements AuthRepository {
 
 class _Entry {
   _Entry(this.user, this.password);
-  final UserAccount user;
+  final AppUser user;
   final String password;
 }

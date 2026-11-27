@@ -1,6 +1,3 @@
-// FILE NÀY ĐỂ LÀM GÌ: Kiểm tra đăng ký/đăng nhập (mở rộng) và cổng AuthGate.
-// Người phụ trách: Người 3 (phần mở rộng ngoài phân công)
-
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -15,7 +12,6 @@ import 'package:step_tracker/ui/widgets/auth_gate.dart';
 
 const _pass = 'MatKhau-Bi-Mat-123';
 
-/// iterations nhỏ để test chạy nhanh; thuật toán băm vẫn là PBKDF2 thật.
 LocalAuthRepository _local(MemoryKeyValueStore store) =>
     LocalAuthRepository(store: store, iterations: 4);
 
@@ -157,7 +153,6 @@ void main() {
     });
 
     test('PBKDF2 đúng vector chuẩn (RFC 7914, HMAC-SHA256, c=1)', () {
-      // password="passwd", salt="salt", c=1, dkLen=32
       final out = LocalAuthRepository.pbkdf2('passwd', utf8.encode('salt'), 1);
       final hex = out.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
       expect(hex, '55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc');
@@ -194,7 +189,6 @@ void main() {
       await t.pumpWidget(wrap(c));
       expect(find.byType(LoginScreen), findsOneWidget);
       expect(find.text('NỘI DUNG THỬ THÁCH'), findsNothing);
-      expect(find.text(AppStrings.guestButton), findsOneWidget);
     });
 
     testWidgets('đăng nhập xong thì tự chuyển sang màn con', (t) async {

@@ -1,6 +1,3 @@
-// FILE NÀY ĐỂ LÀM GÌ: Tài khoản ngoại tuyến: băm mật khẩu (salt + PBKDF2) và lưu bằng secure storage.
-// Người phụ trách: Người 3 (phần mở rộng ngoài phân công)
-
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -8,18 +5,16 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-import '../models/user_account.dart';
+import '../models/app_user.dart';
 import '../ui/strings.dart';
 import 'auth_repository.dart';
 
-/// Kho khoá-giá trị đơn giản. Tách ra để test không cần plugin thật.
 abstract class SecureKeyValueStore {
   Future<String?> read(String key);
   Future<void> write(String key, String value);
   Future<void> delete(String key);
 }
 
-/// Bản thật: Keystore (Android) / Keychain (iOS) qua flutter_secure_storage.
 class FlutterSecureKeyValueStore implements SecureKeyValueStore {
   FlutterSecureKeyValueStore({FlutterSecureStorage? storage})
       : _storage = storage ?? const FlutterSecureStorage();
@@ -34,7 +29,6 @@ class FlutterSecureKeyValueStore implements SecureKeyValueStore {
   Future<void> delete(String key) => _storage.delete(key: key);
 }
 
-/// Bản trong bộ nhớ cho test/demo. [data] để test kiểm tra "không lưu mật khẩu thô".
 class MemoryKeyValueStore implements SecureKeyValueStore {
   final Map<String, String> data = {};
   @override
@@ -45,15 +39,6 @@ class MemoryKeyValueStore implements SecureKeyValueStore {
   Future<void> delete(String key) async => data.remove(key);
 }
 
-/// NGƯỜI 3 (mở rộng). Tài khoản lưu CỤC BỘ trên máy, không cần mạng.
-///
-/// Bảo mật (mức đồ án, KHÔNG thay cho backend thật):
-/// - Không bao giờ lưu mật khẩu thô. Mỗi tài khoản có salt ngẫu nhiên 16 byte,
-///   hash = PBKDF2-HMAC-SHA256(mật khẩu, salt, [iterations] vòng). Số vòng lưu kèm
-///   bản ghi để sau này tăng được mà tài khoản cũ vẫn đăng nhập được.
-/// - So sánh hash bằng hàm thời gian không đổi.
-/// - Sai email và sai mật khẩu cùng một thông báo (không lộ email nào đã đăng ký).
-/// - Tài khoản + phiên nằm trong secure storage, KHÔNG dùng app_database.dart của Người 2.
 class LocalAuthRepository implements AuthRepository {
   LocalAuthRepository({
     SecureKeyValueStore? store,
@@ -68,20 +53,19 @@ class LocalAuthRepository implements AuthRepository {
   final SecureKeyValueStore _store;
   final Random _random;
   final DateTime Function() _clock;
-  final StreamController<UserAccount?> _changes =
-      StreamController<UserAccount?>.broadcast();
+  final StreamController<AppUser?> _changes =
+      StreamController<AppUser?>.broadcast();
 
   static const _accountsKey = 'auth.accounts.v1';
   static const _sessionKey = 'auth.session.v1';
 
-  @override
-  Stream<UserAccount?> get authChanges => _changes.stream;
+  Stream<AppUser?> get authChanges => _changes.stream;
 
   void dispose() => _changes.close();
 
   @override
-  Future<UserAccount> signUp({
-    required String displayName,
+  Future<AppUser> register({
+    required String name,
     required String email,
     required String password,
   }) =>
@@ -92,14 +76,15 @@ class LocalAuthRepository implements AuthRepository {
           throw AuthException(AppStrings.authEmailTaken);
         }
         final salt = _randomBytes(16);
-        final user = UserAccount(
+        final user = AppUser(
           id: base64Url.encode(_randomBytes(12)),
-          displayName: displayName.trim(),
+          name: name.trim(),
           email: key,
-          createdAt: _clock(),
         );
         accounts[key] = {
           ...user.toJson(),
+          'displayName': user.name,
+          'createdAt': _clock().toIso8601String(),
           'salt': base64Encode(salt),
           'hash': base64Encode(pbkdf2(password, salt, iterations)),
           'iterations': iterations,
@@ -110,8 +95,15 @@ class LocalAuthRepository implements AuthRepository {
         return user;
       });
 
+  Future<AppUser> signUp({
+    required String displayName,
+    required String email,
+    required String password,
+  }) =>
+      register(name: displayName, email: email, password: password);
+
   @override
-  Future<UserAccount> signIn({required String email, required String password}) =>
+  Future<AppUser> login({required String email, required String password}) =>
       _guard(() async {
         final key = _normalize(email);
         final accounts = await _readAccounts();
@@ -128,34 +120,40 @@ class LocalAuthRepository implements AuthRepository {
         if (!_constantTimeEquals(actual, expected)) {
           throw AuthException(AppStrings.authBadCredentials);
         }
-        final user = UserAccount.fromJson(record);
+        final user = AppUser.fromJson(record);
         await _store.write(_sessionKey, key);
         _changes.add(user);
         return user;
       });
 
+  Future<AppUser> signIn({required String email, required String password}) =>
+      login(email: email, password: password);
+
   @override
-  Future<void> signOut() => _guard(() async {
+  Future<void> logout() => _guard(() async {
         await _store.delete(_sessionKey);
         _changes.add(null);
       });
 
+  Future<void> signOut() => logout();
+
   @override
-  Future<UserAccount?> currentUser() => _guard(() async {
+  Future<AppUser?> getCurrentUser() => _guard(() async {
         final key = await _store.read(_sessionKey);
         if (key == null) return null;
         final record = (await _readAccounts())[key];
         if (record is! Map<String, dynamic>) {
-          await _store.delete(_sessionKey); // phiên mồ côi (tài khoản không còn)
+          await _store.delete(_sessionKey);
           return null;
         }
-        return UserAccount.fromJson(record);
+        return AppUser.fromJson(record);
       });
 
-  /// PBKDF2-HMAC-SHA256, một khối 32 byte. Công khai (static) để test kiểm tra được.
+  Future<AppUser?> currentUser() => getCurrentUser();
+
   static List<int> pbkdf2(String password, List<int> salt, int iterations) {
     final hmac = Hmac(sha256, utf8.encode(password));
-    var u = hmac.convert([...salt, 0, 0, 0, 1]).bytes; // U1 = HMAC(P, salt || INT(1))
+    var u = hmac.convert([...salt, 0, 0, 0, 1]).bytes;
     final result = List<int>.from(u);
     for (var i = 1; i < iterations; i++) {
       u = hmac.convert(u).bytes;
@@ -186,7 +184,6 @@ class LocalAuthRepository implements AuthRepository {
     return decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
   }
 
-  /// Lỗi nghiệp vụ giữ nguyên; lỗi lạ (hỏng JSON, plugin lỗi...) đổi thành thông báo dễ hiểu.
   Future<T> _guard<T>(Future<T> Function() body) async {
     try {
       return await body();

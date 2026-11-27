@@ -1,13 +1,6 @@
-// FILE NÀY ĐỂ LÀM GÌ: Tạo cơ sở dữ liệu SQLite trên máy.
-// Người phụ trách: Người 2
-
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
-/// NGƯỜI 2. Mở và khởi tạo SQLite.
-/// Bảng daily_steps(date TEXT PRIMARY KEY, steps INTEGER),
-/// bảng settings(key TEXT PRIMARY KEY, value TEXT),
-/// bảng users(id TEXT PRIMARY KEY, name TEXT, email TEXT UNIQUE, password TEXT, created_at TEXT).
 class AppDatabase {
   AppDatabase(this.database);
 

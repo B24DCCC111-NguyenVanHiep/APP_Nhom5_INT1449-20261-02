@@ -1,6 +1,3 @@
-// FILE NÀY ĐỂ LÀM GÌ: Lưu và đọc số bước theo ngày, mục tiêu bằng SQLite và đồng bộ Cloud Firestore.
-// Người phụ trách: Người 2
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:sqflite/sqflite.dart';
@@ -9,8 +6,6 @@ import '../models/daily_steps.dart';
 import 'app_database.dart';
 import 'step_repository.dart';
 
-/// NGƯỜI 2. Cài đặt StepRepository bằng SQLite kết hợp đồng bộ Cloud Firestore.
-/// Hỗ trợ lưu trữ cục bộ khi offline và đồng bộ dữ liệu người dùng khi online.
 class SqliteStepRepository implements StepRepository {
   SqliteStepRepository(
     this._db, {
@@ -116,7 +111,6 @@ class SqliteStepRepository implements StepRepository {
             }, SetOptions(merge: true));
           }
         } catch (_) {
-          // Bỏ qua lỗi Cloud Firestore khi mất mạng để app tiếp tục hoạt động offline
         }
       }
     } catch (e) {
@@ -351,44 +345,6 @@ class SqliteStepRepository implements StepRepository {
     } catch (e) {
       if (e is StepRepositoryException) rethrow;
       throw StepRepositoryException('Lỗi khi lưu số bước cảm biến cuối: $e');
-    }
-  }
-
-  @override
-  Future<DateTime?> getLastGoalNotifiedDay() async {
-    try {
-      final rows = await _db.database.query(
-        _tableSettings,
-        where: 'key = ?',
-        whereArgs: [_settingStorageKey('last_goal_notified_day')],
-        limit: 1,
-      );
-      if (rows.isEmpty) return null;
-      final val = rows.first['value'];
-      if (val is! String) return null;
-      final parsed = DateTime.tryParse(val);
-      return parsed != null ? DailySteps.dayOf(parsed) : null;
-    } catch (e) {
-      if (e is StepRepositoryException) rethrow;
-      throw StepRepositoryException('Lỗi khi đọc ngày đã gửi thông báo: $e');
-    }
-  }
-
-  @override
-  Future<void> setLastGoalNotifiedDay(DateTime day) async {
-    try {
-      final key = DailySteps(day, 0).key;
-      await _db.database.insert(
-        _tableSettings,
-        {
-          'key': _settingStorageKey('last_goal_notified_day'),
-          'value': key,
-        },
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
-    } catch (e) {
-      if (e is StepRepositoryException) rethrow;
-      throw StepRepositoryException('Lỗi khi lưu ngày đã gửi thông báo: $e');
     }
   }
 }

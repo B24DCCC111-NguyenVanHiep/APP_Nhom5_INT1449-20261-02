@@ -1,7 +1,3 @@
-// FILE NÀY ĐỂ LÀM GÌ: Mô tả số bước của một ngày. File chung, không cần sửa.
-// Người phụ trách: Cả nhóm
-
-/// Số bước của một ngày. Ngày luôn được chuẩn hoá về 00:00 (bỏ giờ).
 class DailySteps {
   DailySteps(DateTime date, this.steps) : date = dayOf(date);
 
@@ -10,7 +6,6 @@ class DailySteps {
 
   static DateTime dayOf(DateTime d) => DateTime(d.year, d.month, d.day);
 
-  /// Khoá dạng yyyy-MM-dd, dùng để lưu SQLite.
   String get key =>
       '${date.year.toString().padLeft(4, '0')}-'
       '${date.month.toString().padLeft(2, '0')}-'

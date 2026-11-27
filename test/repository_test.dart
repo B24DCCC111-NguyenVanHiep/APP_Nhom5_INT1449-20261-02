@@ -1,6 +1,3 @@
-// FILE NÀY ĐỂ LÀM GÌ: Kiểm tra việc lưu và đọc dữ liệu đúng.
-// Người phụ trách: Người 2
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:step_tracker/data/app_database.dart';
@@ -9,8 +6,6 @@ import 'package:step_tracker/data/sqlite_step_repository.dart';
 import 'package:step_tracker/data/step_repository.dart';
 import 'package:step_tracker/models/daily_steps.dart';
 
-// NGƯỜI 2. Chạy cùng bộ test cho InMemoryStepRepository và SqliteStepRepository
-// (SQLite dùng sqflite_common_ffi, database trong bộ nhớ).
 void main() {
   sqfliteFfiInit();
   databaseFactory = databaseFactoryFfi;
@@ -139,22 +134,6 @@ void main() {
       expect(await sqliteRepo.getLastSensorValue(), isNull);
       await sqliteRepo.setLastSensorValue(2500);
       expect(await sqliteRepo.getLastSensorValue(), 2500);
-      await db.close();
-    });
-
-    test('lastGoalNotifiedDay lưu và đọc đúng', () async {
-      final today = DateTime(2026, 11, 16);
-
-      final inMemory = InMemoryStepRepository();
-      expect(await inMemory.getLastGoalNotifiedDay(), isNull);
-      await inMemory.setLastGoalNotifiedDay(today);
-      expect(await inMemory.getLastGoalNotifiedDay(), DailySteps.dayOf(today));
-
-      final db = await AppDatabase.open(path: inMemoryDatabasePath);
-      final sqliteRepo = SqliteStepRepository(db);
-      expect(await sqliteRepo.getLastGoalNotifiedDay(), isNull);
-      await sqliteRepo.setLastGoalNotifiedDay(today);
-      expect(await sqliteRepo.getLastGoalNotifiedDay(), DailySteps.dayOf(today));
       await db.close();
     });
   });
