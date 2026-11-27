@@ -1,6 +1,3 @@
-// FILE NÀY ĐỂ LÀM GÌ: Kiểm tra tính năng Đăng nhập, Đăng ký và Quản lý phiên tài khoản.
-// Người phụ trách: Người 2 (Database)
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:step_tracker/data/app_database.dart';
@@ -45,7 +42,6 @@ void main() {
         expect(user.id, isNotEmpty);
         expect(user.name, 'Nguyễn Văn A');
         expect(user.email, 'vana@example.com');
-        expect(user.isGuest, false);
 
         final current = await repo.getCurrentUser();
         expect(current, isNotNull);
@@ -62,7 +58,7 @@ void main() {
         expect(
           () => repo.register(
             name: 'Người Khác',
-            email: 'TEST@EXAMPLE.COM', // Không phân biệt hoa thường
+            email: 'TEST@EXAMPLE.COM',
             password: 'password456',
           ),
           throwsA(isA<AuthException>()),
@@ -76,7 +72,6 @@ void main() {
           password: 'mypassword',
         );
 
-        // Đăng xuất trước khi test đăng nhập lại
         await repo.logout();
         expect(await repo.getCurrentUser(), isNull);
 
@@ -117,17 +112,12 @@ void main() {
         );
       });
 
-      test('đăng nhập ở dạng khách (Guest)', () async {
-        final guest = await repo.loginAsGuest();
-        expect(guest.isGuest, true);
-        expect(guest.name, 'Khách');
-
-        final current = await repo.getCurrentUser();
-        expect(current?.isGuest, true);
-      });
-
       test('đăng xuất xoá phiên làm việc', () async {
-        await repo.loginAsGuest();
+        await repo.register(
+          name: 'Nguyễn Văn A',
+          email: 'logout@example.com',
+          password: 'password123',
+        );
         expect(await repo.getCurrentUser(), isNotNull);
 
         await repo.logout();
@@ -135,12 +125,10 @@ void main() {
       });
 
       test('kiểm tra dữ liệu đầu vào không hợp lệ khi đăng ký', () async {
-        // Tên rỗng
         expect(
           () => repo.register(name: '', email: 'a@b.com', password: '123456'),
           throwsA(isA<AuthException>()),
         );
-        // Email không hợp lệ
         expect(
           () => repo.register(
             name: 'A',
@@ -149,7 +137,6 @@ void main() {
           ),
           throwsA(isA<AuthException>()),
         );
-        // Mật khẩu dưới 6 ký tự
         expect(
           () => repo.register(name: 'A', email: 'a@b.com', password: '123'),
           throwsA(isA<AuthException>()),

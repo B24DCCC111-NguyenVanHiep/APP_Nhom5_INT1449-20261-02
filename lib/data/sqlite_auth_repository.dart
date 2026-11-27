@@ -1,6 +1,3 @@
-// FILE NÀY ĐỂ LÀM GÌ: Quản lý người dùng, đăng nhập, đăng ký bằng SQLite.
-// Người phụ trách: Người 2 (Database)
-
 import 'dart:convert';
 
 import 'package:sqflite/sqflite.dart';
@@ -75,7 +72,6 @@ class SqliteAuthRepository implements AuthRepository {
         id: id,
         name: cleanName,
         email: cleanEmail,
-        isGuest: false,
       );
       await _saveSession(user);
       return user;
@@ -121,7 +117,6 @@ class SqliteAuthRepository implements AuthRepository {
         id: row[AppDatabase.columnUserId] as String? ?? 'user_id',
         name: row[AppDatabase.columnUserName] as String? ?? 'Người dùng',
         email: cleanEmail,
-        isGuest: false,
       );
 
       await _saveSession(user);
@@ -132,21 +127,6 @@ class SqliteAuthRepository implements AuthRepository {
     }
   }
 
-  @override
-  Future<AppUser> loginAsGuest() async {
-    try {
-      final guest = AppUser(
-        id: 'guest_${DateTime.now().millisecondsSinceEpoch}',
-        name: 'Khách',
-        email: '',
-        isGuest: true,
-      );
-      await _saveSession(guest);
-      return guest;
-    } catch (e) {
-      throw AuthException('Lỗi khi đăng nhập dưới dạng khách: $e');
-    }
-  }
 
   @override
   Future<AppUser?> getCurrentUser() async {

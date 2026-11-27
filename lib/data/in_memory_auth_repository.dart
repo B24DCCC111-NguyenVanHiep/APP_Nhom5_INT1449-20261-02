@@ -1,6 +1,3 @@
-// FILE NÀY ĐỂ LÀM GÌ: Quản lý người dùng, đăng nhập, đăng ký giả lập trong bộ nhớ.
-// Người phụ trách: Người 2 (Database)
-
 import '../models/app_user.dart';
 import 'auth_repository.dart';
 
@@ -53,7 +50,6 @@ class InMemoryAuthRepository implements AuthRepository {
       id: id,
       name: cleanName,
       email: cleanEmail,
-      isGuest: false,
     );
     _currentUser = user;
     return user;
@@ -86,23 +82,11 @@ class InMemoryAuthRepository implements AuthRepository {
       id: data['id'] as String,
       name: data['name'] as String,
       email: cleanEmail,
-      isGuest: false,
     );
     _currentUser = user;
     return user;
   }
 
-  @override
-  Future<AppUser> loginAsGuest() async {
-    final guest = AppUser(
-      id: 'guest_${DateTime.now().millisecondsSinceEpoch}',
-      name: 'Khách',
-      email: '',
-      isGuest: true,
-    );
-    _currentUser = guest;
-    return guest;
-  }
 
   @override
   Future<AppUser?> getCurrentUser() async {
@@ -114,4 +98,3 @@ class InMemoryAuthRepository implements AuthRepository {
     _currentUser = null;
   }
 }
-

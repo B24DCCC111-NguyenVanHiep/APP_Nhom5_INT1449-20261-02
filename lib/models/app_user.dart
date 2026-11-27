@@ -1,32 +1,28 @@
-// FILE NÀY ĐỂ LÀM GÌ: Mô tả thông tin người dùng trong ứng dụng.
-// Người phụ trách: Người 2 (Database)
-
-/// Thông tin người dùng
 class AppUser {
   const AppUser({
     required this.id,
     required this.name,
     required this.email,
-    this.isGuest = false,
   });
 
   final String id;
   final String name;
   final String email;
-  final bool isGuest;
+
+  String get displayName => name;
+  String? get walletAddress => null;
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
+        'displayName': name,
         'email': email,
-        'isGuest': isGuest,
       };
 
   factory AppUser.fromJson(Map<String, dynamic> json) => AppUser(
-        id: json['id'] as String? ?? 'guest_id',
-        name: json['name'] as String? ?? 'Khách',
+        id: json['id'] as String? ?? 'user_id',
+        name: json['name'] as String? ?? json['displayName'] as String? ?? 'Người dùng',
         email: json['email'] as String? ?? '',
-        isGuest: json['isGuest'] as bool? ?? false,
       );
 
   @override
@@ -34,13 +30,12 @@ class AppUser {
       other is AppUser &&
       other.id == id &&
       other.name == name &&
-      other.email == email &&
-      other.isGuest == isGuest;
+      other.email == email;
 
   @override
-  int get hashCode => Object.hash(id, name, email, isGuest);
+  int get hashCode => Object.hash(id, name, email);
 
   @override
   String toString() =>
-      'AppUser(id: $id, name: $name, email: $email, isGuest: $isGuest)';
+      'AppUser(id: $id, name: $name, email: $email)';
 }
