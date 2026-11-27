@@ -1,6 +1,3 @@
-// FILE NÀY ĐỂ LÀM GÌ: Màn hình đặt mục tiêu bước mỗi ngày.
-// Người phụ trách: Người 3
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -10,9 +7,6 @@ import '../logic/steps_controller.dart';
 import 'formatters.dart';
 import 'strings.dart';
 
-/// NGƯỜI 3. Màn đặt mục tiêu: 3 mục tiêu gợi ý + nhập tay, kiểm tra 1–100.000.
-/// StatefulWidget vì giữ TextEditingController (dispose đủ) và trạng thái đang lưu / lỗi.
-/// Quy tắc hợp lệ nằm ở StepsController.validateGoal, màn này chỉ hiển thị kết quả.
 class GoalScreen extends StatefulWidget {
   const GoalScreen({super.key});
 
@@ -30,7 +24,6 @@ class _GoalScreenState extends State<GoalScreen> {
   @override
   void initState() {
     super.initState();
-    // read (không watch) trong initState: chỉ lấy giá trị ban đầu một lần.
     _input = TextEditingController(
       text: context.read<StepsController>().goal.toString(),
     );
@@ -87,7 +80,7 @@ class _GoalScreenState extends State<GoalScreen> {
       });
       return;
     }
-    Navigator.of(context).pop(true); // true => màn chính hiện thông báo đã lưu
+    Navigator.of(context).pop(true);
   }
 
   @override
@@ -182,7 +175,7 @@ class _PresetButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const size = Size(96, 48); // vùng chạm >= 48dp
+    const size = Size(96, 48);
     return Semantics(
       selected: selected,
       child: selected

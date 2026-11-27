@@ -1,35 +1,19 @@
-// FILE NÀY ĐỂ LÀM GÌ: Gom MỌI chuỗi hiển thị của phần Người 3 về một chỗ để sau này thêm tiếng Anh.
-// Người phụ trách: Người 3
-
-/// Lớp thuần Dart (không import Flutter) nên controller trong lib/logic cũng dùng được
-/// cho thông báo lỗi. Muốn thêm tiếng Anh: đổi lớp này thành bản đọc theo Locale.
 class AppStrings {
   AppStrings._();
 
-  // ---- Chung ----
-  static const appName = 'StepFlow';
   static const loading = 'Đang tải…';
   static const retry = 'Thử lại';
   static const grantPermission = 'Cấp quyền';
   static const close = 'Đóng';
 
-  // ---- Màn chính ----
-  static const homeTitle = 'Hôm nay';
   static const greetingMorning = 'Chào buổi sáng';
   static const greetingAfternoon = 'Chào buổi chiều';
   static const greetingEvening = 'Chào buổi tối';
   static const stepsUnit = 'bước chân';
   static const changeGoal = 'Đổi';
-  static const changeGoalHint = 'Đổi mục tiêu bước mỗi ngày';
   static const kmLabel = 'km quãng đường';
   static const kcalLabel = 'kcal tiêu hao';
   static const minutesLabel = 'phút vận động';
-  static const estimateNote =
-      'Km, kcal và phút là số ước tính từ số bước, không phải đo chính xác.';
-  static const chartTileTitle = 'Biểu đồ hoạt động';
-  static const chartTileSubtitle = 'Xem 7 ngày và 30 ngày gần đây';
-  static const challengeTileTitle = 'Thử thách bạn bè';
-  static const challengeTileSubtitle = 'Cần tài khoản để tham gia xếp hạng';
   static const emptyTitle = 'Chưa có bước nào hôm nay';
   static const emptyHint =
       'Hãy đi bộ vài bước, ứng dụng đang chờ dữ liệu từ cảm biến.';
@@ -37,43 +21,66 @@ class AppStrings {
       'Ứng dụng cần quyền nhận dạng hoạt động để đếm bước chân của bạn.';
   static const permissionDenied =
       'Quyền đếm bước chưa được cấp. Hãy cấp quyền để tiếp tục.';
-  static const goalSaved = 'Đã lưu mục tiêu mới';
-  static const accountTooltip = 'Tài khoản';
 
   static String percentOfGoal(int percent) => '$percent% mục tiêu';
   static String goalLabel(String goal) => 'Mục tiêu: $goal bước';
   static String ringSemantics(String steps, int percent, String goal) =>
       'Hôm nay bạn đã đi $steps bước, đạt $percent% mục tiêu $goal bước';
 
-  // ---- Gợi ý (InsightProvider) ----
-  static const insightStart = 'Hãy bắt đầu bằng một cuộc đi bộ ngắn nhé!';
-  static const insightDone = 'Tuyệt vời! Bạn đã hoàn thành mục tiêu hôm nay.';
-  static String insightRemaining(String remaining) =>
-      'Bạn còn $remaining bước nữa để về đích hôm nay!';
-  static String insightHalfway(String remaining) =>
-      'Đã đi được nửa chặng, còn $remaining bước nữa thôi!';
+  static String todayDate(int day, int month, int year) =>
+      'Hôm nay, $day Tháng $month, $year';
+  static const walkingTitle = 'Đang ghi nhận bước chân...';
+  static const idleTitle = 'Khởi động bước đi mới!';
+  static String walkingSession(String steps) =>
+      'Phiên hiện tại: +$steps bước (tự động cộng dồn vào hôm nay).';
+  static const idleHint =
+      'Ấn "Bắt đầu" để tính bước và cộng dồn vào thành tích.';
+  static const startButton = 'Bắt đầu';
+  static const stopButton = 'Dừng và lưu';
+  static const sessionStarted =
+      'Bắt đầu đếm bước! Số bước mới sẽ được cộng dồn vào hôm nay.';
+  static String sessionStopped(String added, String total) =>
+      'Đã dừng và lưu +$added bước (Tổng hôm nay: $total bước).';
+  static const sessionNeedPermission =
+      'Vui lòng cấp quyền cảm biến chuyển động để bắt đầu đếm bước.';
+  static String goalRemaining(String remaining) =>
+      '✨ Bạn còn $remaining bước nữa để về đích hôm nay!';
+  static const goalDoneBanner =
+      '🎉 Tuyệt vời! Bạn đã hoàn thành mục tiêu hôm nay!';
+  static String goalSavedSnack(String goal) =>
+      'Đã lưu mục tiêu $goal bước/ngày!';
+  static const chartHintTitle = 'Xem biểu đồ hoạt động';
+  static const chartHintBody =
+      'Mở tab Thống kê để xem số bước 7 ngày và 30 ngày gần đây.';
+  static const demoModeTitle = 'Chế độ Demo';
+  static const demoModeHint = 'Tự động +10 bước/giây • Test mốc mục tiêu';
+  static const demoAdd1000Button = '+1.000 bước';
 
-  // ---- Lỗi của StepsController ----
+  static const notifChannelName = 'Mục tiêu bước chân';
+  static const notifChannelDesc =
+      'Thông báo chúc mừng khi hoàn thành mục tiêu trong ngày';
+  static const notifGoalTitle = 'Tuyệt vời! Đã đạt mục tiêu 🎉';
+  static String notifGoalBody(String steps) =>
+      'Chúc mừng bạn đã hoàn thành $steps bước hôm nay!';
+
   static const errorLoad =
       'Không đọc được dữ liệu bước chân. Vui lòng thử lại.';
   static const errorSensor = 'Không nhận được dữ liệu từ cảm biến bước chân.';
   static const errorSave = 'Không lưu được số bước. Vui lòng thử lại.';
   static const errorGeneric = 'Đã có lỗi không mong muốn. Vui lòng thử lại.';
 
-  // ---- Màn mục tiêu ----
   static const goalTitle = 'Mục tiêu mỗi ngày';
   static const goalIntro = 'Chọn số bước bạn muốn đạt mỗi ngày.';
   static const goalFieldLabel = 'Số bước mỗi ngày';
-  static const goalFieldHelper = 'Từ 1 đến 100.000 bước';
+  static const goalFieldHelper = 'Tối thiểu 1 bước';
   static const goalFieldSuffix = 'bước';
   static const goalPresetsLabel = 'Gợi ý nhanh';
   static const save = 'Lưu';
   static const goalEmpty = 'Vui lòng nhập số bước mục tiêu.';
-  static const goalOutOfRange = 'Mục tiêu phải từ 1 đến 100.000 bước.';
+  static const goalOutOfRange = 'Mục tiêu phải là số bước lớn hơn 0.';
   static const goalSaveFailed =
       'Không lưu được mục tiêu. Vui lòng thử lại.';
 
-  // ---- Tài khoản / đăng nhập ----
   static const loginTitle = 'Đăng nhập';
   static const loginIntro =
       'Đăng nhập để tham gia Thử thách cùng bạn bè. Đếm bước, mục tiêu và biểu đồ không cần tài khoản.';
@@ -90,11 +97,7 @@ class AppStrings {
   static const goRegister = 'Tạo tài khoản mới';
   static const registerButton = 'Đăng ký';
   static const goLogin = 'Đã có tài khoản? Đăng nhập';
-  static const guestButton = 'Dùng thử không cần tài khoản';
   static const signOut = 'Đăng xuất';
-  static const accountTitle = 'Tài khoản';
-  static const accountGuestInfo =
-      'Bạn đang dùng ứng dụng không cần tài khoản. Chỉ cần đăng nhập khi vào Thử thách.';
 
   static const authNameEmpty = 'Vui lòng nhập họ và tên.';
   static const authEmailEmpty = 'Vui lòng nhập email.';

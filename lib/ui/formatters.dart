@@ -1,9 +1,5 @@
-// FILE NÀY ĐỂ LÀM GÌ: Hàm định dạng số bước, số thập phân và ngày theo kiểu Việt Nam.
-// Người phụ trách: Người 3
-
 import 'strings.dart';
 
-/// 10000 -> "10.000" (dấu chấm ngăn cách hàng nghìn). Tự viết để khỏi thêm gói intl.
 String formatSteps(int value) {
   final digits = value.abs().toString();
   final buffer = StringBuffer();
@@ -14,11 +10,9 @@ String formatSteps(int value) {
   return value < 0 ? '-$buffer' : buffer.toString();
 }
 
-/// 4.2 -> "4,2" (dấu phẩy thập phân).
 String formatDecimal(double value, {int digits = 1}) =>
     value.toStringAsFixed(digits).replaceAll('.', ',');
 
-/// "Thứ Hai, 16/11/2026".
 String formatDateVi(DateTime d) {
   final day = d.day.toString().padLeft(2, '0');
   final month = d.month.toString().padLeft(2, '0');

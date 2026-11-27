@@ -1,11 +1,9 @@
-// FILE NÀY ĐỂ LÀM GÌ: Kiểm tra controller và các màn hình.
-// Người phụ trách: Người 3
-
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:step_tracker/data/fake_step_sensor_service.dart';
 import 'package:step_tracker/data/step_repository.dart';
 import 'package:step_tracker/data/step_sensor_service.dart';
 import 'package:step_tracker/logic/step_calculator.dart';
@@ -17,12 +15,6 @@ import 'package:step_tracker/ui/home_screen.dart';
 import 'package:step_tracker/ui/strings.dart';
 import 'package:step_tracker/ui/widgets/state_views.dart';
 
-// NGƯỜI 3. Toàn bộ bản giả nằm TRONG file test để không phụ thuộc phần của người khác
-// (Người 1: StepCalculator, Người 2: InMemoryStepRepository, Người 5: LocalGoalNotifier).
-
-/// Bản giả của StepCalculator với hành vi theo đúng mô tả trong test của Người 1.
-/// Giả định: lần đọc đầu (last == null) tính là 0; cảm biến reset (current < last)
-/// thì số bước tăng thêm chính là current.
 class TestCalculator extends StepCalculator {
   const TestCalculator();
 
@@ -50,7 +42,6 @@ class FakeSensor implements StepSensorService {
   bool granted;
   bool grantOnRequest = true;
   int requestCalls = 0;
-  // broadcast để start()/retry() nghe lại được nhiều lần.
   final StreamController<int> _controller = StreamController<int>.broadcast();
 
   bool get hasListener => _controller.hasListener;
@@ -75,7 +66,6 @@ class FakeRepository implements StepRepository {
   final Map<String, DailySteps> days = {};
   int goalValue = 8000;
   int? lastSensor;
-  DateTime? lastNotified;
   bool failReads = false;
   bool failWrites = false;
 
@@ -129,48 +119,24 @@ class FakeRepository implements StepRepository {
     _check(failWrites);
     lastSensor = value;
   }
-
-  @override
-  Future<DateTime?> getLastGoalNotifiedDay() async {
-    _check(failReads);
-    return lastNotified;
-  }
-
-  @override
-  Future<void> setLastGoalNotifiedDay(DateTime day) async {
-    _check(failWrites);
-    lastNotified = day;
-  }
-}
-
-/// Dùng FakeGoalNotifier của Người 5, thêm công tắc giả lập thông báo bị lỗi.
-class FakeNotifier extends FakeGoalNotifier {
-  bool fail = false;
-
-  @override
-  Future<void> showGoalReached(int steps) async {
-    if (fail) throw StateError('thông báo hỏng');
-    await super.showGoalReached(steps);
-  }
 }
 
 class Harness {
-  Harness({int goal = 100, DateTime? now})
+  Harness({int goal = 100, DateTime? now, GoalNotifier? notifier})
       : now = now ?? DateTime(2026, 11, 16, 9, 0) {
     repo.goalValue = goal;
     controller = StepsController(
       sensor: sensor,
       repository: repo,
-      notifier: notifier,
       calculator: const TestCalculator(),
       clock: () => this.now,
+      notifier: notifier,
     );
   }
 
   DateTime now;
   final sensor = FakeSensor();
   final repo = FakeRepository();
-  final notifier = FakeNotifier();
   late final StepsController controller;
 
   DateTime get day => DailySteps.dayOf(now);
@@ -235,7 +201,7 @@ void main() {
       await pumpEventQueue();
       expect(h.controller.todaySteps, 0);
       expect(h.controller.isEmptyToday, isTrue);
-      expect(h.repo.lastSensor, 5000); // nhưng đã ghi mốc cho lần sau
+      expect(h.repo.lastSensor, 5000);
     });
 
     test('cảm biến reset (nhỏ hơn mốc cũ) vẫn cộng đúng', () async {
@@ -253,41 +219,28 @@ void main() {
       h.repo.lastSensor = 0;
       await h.controller.start();
       for (var i = 1; i <= 10; i++) {
-        h.sensor.emit(i * 10); // phát liền nhau, không chờ
+        h.sensor.emit(i * 10);
       }
       await pumpEventQueue();
       expect(h.controller.todaySteps, 100);
       expect(h.repo.lastSensor, 100);
     });
 
-    test('đạt mục tiêu chỉ thông báo một lần trong ngày', () async {
-      final h = Harness(goal: 100);
-      h.repo.lastSensor = 1000;
+    test('UI được cập nhật ngay khi có bước, trước khi ghi xuống DB', () async {
+      final h = Harness(goal: 100000);
+      h.repo.lastSensor = 0;
       await h.controller.start();
-      h.sensor.emit(1060); // 60
-      await pumpEventQueue();
-      expect(h.notifier.shown, 0);
-      h.sensor.emit(1110); // 110: đạt
-      await pumpEventQueue();
-      expect(h.notifier.shown, 1);
-      h.sensor.emit(1150); // vẫn trên mục tiêu: không báo lại
-      await pumpEventQueue();
-      expect(h.notifier.shown, 1);
-      expect(h.repo.lastNotified, h.day);
-    });
+      var notified = 0;
+      h.controller.addListener(() => notified++);
 
-    test('sang ngày mới thì được thông báo lại', () async {
-      final h = Harness(goal: 100, now: DateTime(2026, 11, 16, 23, 50));
-      h.repo.lastSensor = 1000;
-      await h.controller.start();
-      h.sensor.emit(1100);
-      await pumpEventQueue();
-      expect(h.notifier.shown, 1);
+      h.sensor.emit(1);
+      await Future<void>.delayed(Duration.zero);
+      expect(h.controller.todaySteps, 1);
+      expect(notified, greaterThanOrEqualTo(1));
 
-      h.now = DateTime(2026, 11, 17, 8, 0);
-      h.sensor.emit(1200); // +100 trong ngày mới
       await pumpEventQueue();
-      expect(h.notifier.shown, 2);
+      expect(h.repo.days[DailySteps(h.now, 0).key]?.steps, 1);
+      expect(h.repo.lastSensor, 1);
     });
 
     test('qua nửa đêm: bước tính vào ngày mới, ngày cũ giữ nguyên', () async {
@@ -301,21 +254,37 @@ void main() {
       h.now = DateTime(2026, 11, 17, 0, 1);
       h.sensor.emit(1130);
       await pumpEventQueue();
-      expect(h.controller.todaySteps, 30); // hôm nay là ngày mới
+      expect(h.controller.todaySteps, 30);
       expect(h.repo.days['2026-11-16']?.steps, 100);
       expect(h.repo.days['2026-11-17']?.steps, 30);
     });
 
-    test('thông báo bị lỗi không làm dừng việc đếm bước', () async {
-      final h = Harness(goal: 50);
-      h.notifier.fail = true;
-      h.repo.lastSensor = 0;
+    test('dừng phiên sau nửa đêm: không ghi tổng hôm qua vào hôm nay', () async {
+      final h = Harness(goal: 100000, now: DateTime(2026, 11, 16, 23, 59));
+      h.repo.lastSensor = 1000;
       await h.controller.start();
-      h.sensor.emit(60);
+      h.sensor.emit(1100);
       await pumpEventQueue();
-      expect(h.controller.status, StepsStatus.ready);
-      expect(h.controller.todaySteps, 60);
-      expect(h.repo.lastNotified, isNull); // chưa đánh dấu để còn thử lại
+
+      h.now = DateTime(2026, 11, 17, 0, 1);
+      await h.controller.stopAndSaveWalkingSession();
+      await pumpEventQueue();
+      expect(h.repo.days['2026-11-16']?.steps, 100);
+      expect(h.repo.days['2026-11-17']?.steps, 0);
+      expect(h.controller.todaySteps, 0);
+    });
+
+    test('bước đến ngay sau nửa đêm chỉ cộng vào ngày mới', () async {
+      final h = Harness(goal: 100000, now: DateTime(2026, 11, 16, 23, 59));
+      h.repo.lastSensor = 1000;
+      await h.controller.start();
+      h.sensor.emit(1100);
+      await pumpEventQueue();
+      h.now = DateTime(2026, 11, 17, 0, 0, 1);
+      h.sensor.emit(1101);
+      await pumpEventQueue();
+      expect(h.repo.days['2026-11-16']?.steps, 100);
+      expect(h.repo.days['2026-11-17']?.steps, 1);
     });
 
     test('lỗi repository khi start -> error rồi retry thành công', () async {
@@ -363,10 +332,10 @@ void main() {
       expect(notified, 1);
     });
 
-    test('setGoal ngoài khoảng 1..100000 bị từ chối, không lưu gì', () async {
+    test('setGoal nhỏ hơn 1 bị từ chối, không lưu gì', () async {
       final h = Harness(goal: 8000);
       await h.controller.start();
-      for (final bad in [0, -5, 100001]) {
+      for (final bad in [0, -5]) {
         await expectLater(
           h.controller.setGoal(bad),
           throwsA(isA<InvalidGoalException>()),
@@ -374,10 +343,9 @@ void main() {
       }
       expect(h.controller.goal, 8000);
       expect(h.repo.goalValue, 8000);
-      // hai đầu khoảng là hợp lệ
       await h.controller.setGoal(1);
-      await h.controller.setGoal(100000);
-      expect(h.controller.goal, 100000);
+      await h.controller.setGoal(500000);
+      expect(h.controller.goal, 500000);
     });
 
     test('setGoal gặp lỗi lưu: ném StepRepositoryException, goal giữ nguyên, màn chính không lỗi', () async {
@@ -397,9 +365,9 @@ void main() {
       h.repo.lastSensor = 0;
       await h.controller.start();
       expect(h.sensor.hasListener, isTrue);
-      h.sensor.emit(10); // đang bay dở
+      h.sensor.emit(10);
       h.controller.dispose();
-      await pumpEventQueue(); // nếu còn notify sau dispose, test sẽ ném lỗi ở đây
+      await pumpEventQueue();
       expect(h.sensor.hasListener, isFalse);
     });
 
@@ -423,6 +391,135 @@ void main() {
       expect(h.controller.remainingSteps, 0);
       expect(h.controller.percent, 100);
     });
+
+    group('thông báo khi đạt mục tiêu', () {
+      test('báo đúng một lần lúc vừa vượt mục tiêu', () async {
+        final n = FakeGoalNotifier();
+        final h = Harness(goal: 100, notifier: n);
+        h.repo.lastSensor = 1000;
+        await h.controller.start();
+
+        h.sensor.emit(1060);
+        await pumpEventQueue();
+        expect(n.shown, 0);
+
+        h.sensor.emit(1100);
+        await pumpEventQueue();
+        expect(n.shown, 1);
+        expect(n.lastNotifiedSteps, 100);
+
+        h.sensor.emit(1150);
+        await pumpEventQueue();
+        expect(n.shown, 1);
+      });
+
+      test('mở app khi đã đạt mục tiêu từ trước thì không báo lại', () async {
+        final n = FakeGoalNotifier();
+        final h = Harness(goal: 100, notifier: n);
+        h.repo.days[DailySteps(h.now, 0).key] = DailySteps(h.now, 120);
+        h.repo.lastSensor = 1000;
+        await h.controller.start();
+
+        h.sensor.emit(1010);
+        await pumpEventQueue();
+        expect(h.controller.todaySteps, 130);
+        expect(n.shown, 0);
+      });
+
+      test('nâng mục tiêu rồi đạt lại thì báo thêm một lần', () async {
+        final n = FakeGoalNotifier();
+        final h = Harness(goal: 100, notifier: n);
+        h.repo.lastSensor = 1000;
+        await h.controller.start();
+
+        h.sensor.emit(1100);
+        await pumpEventQueue();
+        expect(n.shown, 1);
+
+        await h.controller.setGoal(150);
+        h.sensor.emit(1150);
+        await pumpEventQueue();
+        expect(n.shown, 2);
+        expect(n.lastNotifiedSteps, 150);
+      });
+
+      test('hạ mục tiêu xuống dưới số bước hiện có thì không báo', () async {
+        final n = FakeGoalNotifier();
+        final h = Harness(goal: 100, notifier: n);
+        h.repo.days[DailySteps(h.now, 0).key] = DailySteps(h.now, 50);
+        h.repo.lastSensor = 1000;
+        await h.controller.start();
+
+        await h.controller.setGoal(30);
+        h.sensor.emit(1010);
+        await pumpEventQueue();
+        expect(n.shown, 0);
+      });
+
+      test('sang ngày mới thì được báo lại', () async {
+        final n = FakeGoalNotifier();
+        final h = Harness(
+          goal: 100,
+          now: DateTime(2026, 11, 16, 23, 50),
+          notifier: n,
+        );
+        h.repo.lastSensor = 1000;
+        await h.controller.start();
+
+        h.sensor.emit(1100);
+        await pumpEventQueue();
+        expect(n.shown, 1);
+
+        h.now = DateTime(2026, 11, 17, 0, 5);
+        h.sensor.emit(1200);
+        await pumpEventQueue();
+        expect(h.controller.todaySteps, 100);
+        expect(n.shown, 2);
+      });
+
+      test('thông báo bị lỗi không làm app dừng', () async {
+        final n = FakeGoalNotifier(failOnShow: true);
+        final h = Harness(goal: 100, notifier: n);
+        h.repo.lastSensor = 1000;
+        await h.controller.start();
+
+        h.sensor.emit(1100);
+        await pumpEventQueue();
+        expect(h.controller.status, StepsStatus.ready);
+        expect(h.controller.todaySteps, 100);
+        expect(h.repo.days[DailySteps(h.now, 0).key]?.steps, 100);
+      });
+
+      test('chỉ xin quyền thông báo khi bắt đầu đi bộ hoặc đặt mục tiêu', () async {
+        final n = FakeGoalNotifier();
+        final h = Harness(goal: 100, notifier: n);
+        await h.controller.start();
+        expect(n.permissionRequests, 0);
+
+        await h.controller.startWalkingSession();
+        await pumpEventQueue();
+        expect(n.permissionRequests, 1);
+
+        await h.controller.setGoal(200);
+        await pumpEventQueue();
+        expect(n.permissionRequests, 1);
+      });
+    });
+
+    test('dừng phiên mà lưu lỗi: giữ trạng thái sẵn sàng và báo lỗi nhẹ', () async {
+      final h = Harness();
+      await h.controller.start();
+      await h.controller.startWalkingSession();
+
+      h.repo.failWrites = true;
+      await h.controller.stopAndSaveWalkingSession();
+      expect(h.controller.status, StepsStatus.ready);
+      expect(h.controller.saveErrorMessage, AppStrings.errorSave);
+
+      h.repo.failWrites = false;
+      await h.controller.stopAndSaveWalkingSession();
+      expect(h.controller.saveErrorMessage, isNull);
+    });
   });
 
   group('Widget', () {
@@ -441,7 +538,7 @@ void main() {
 
     testWidgets('màn chính: đang tải thì hiện LoadingView', (t) async {
       bigScreen(t);
-      final h = Harness(); // chưa gọi start()
+      final h = Harness();
       addTearDown(h.controller.dispose);
       await t.pumpWidget(wrap(h.controller));
       expect(find.byType(LoadingView), findsOneWidget);
@@ -456,6 +553,7 @@ void main() {
       await t.pumpWidget(wrap(h.controller));
       expect(find.byType(EmptyView), findsOneWidget);
       expect(find.text(AppStrings.emptyTitle), findsOneWidget);
+      expect(find.text(AppStrings.emptyHint), findsOneWidget);
     });
 
     testWidgets('màn chính: có bước thì thấy số bước và phần trăm', (t) async {
@@ -509,6 +607,54 @@ void main() {
       expect(find.byType(GoalScreen), findsOneWidget);
     });
 
+    testWidgets('màn chính: lưu mục tiêu xong thì hiện thông báo đã lưu', (t) async {
+      bigScreen(t);
+      final h = Harness(goal: 10000);
+      addTearDown(h.controller.dispose);
+      h.repo.days[DailySteps(h.now, 0).key] = DailySteps(h.now, 2500);
+      await t.runAsync(h.controller.start);
+      await t.pumpWidget(wrap(h.controller));
+      await t.tap(find.text('Đổi'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('7.500'));
+      await t.pump();
+      await t.tap(find.text(AppStrings.save));
+      await t.pump();
+      await t.pump();
+      await t.pumpAndSettle();
+      expect(find.byType(GoalScreen), findsNothing);
+      expect(find.text(AppStrings.goalSavedSnack('7.500')), findsOneWidget);
+    });
+
+    testWidgets('màn chính: bấm thẻ biểu đồ thì gọi chuyển sang tab Thống kê', (t) async {
+      bigScreen(t);
+      final h = Harness(goal: 10000);
+      addTearDown(h.controller.dispose);
+      h.repo.days[DailySteps(h.now, 0).key] = DailySteps(h.now, 2500);
+      await t.runAsync(h.controller.start);
+      var opened = 0;
+      await t.pumpWidget(
+        wrap(h.controller, home: HomeScreen(onOpenStats: () => opened++)),
+      );
+      await t.ensureVisible(find.text(AppStrings.chartHintTitle));
+      await t.tap(find.text(AppStrings.chartHintTitle));
+      await t.pump();
+      expect(opened, 1);
+    });
+
+    testWidgets('màn chính: vùng chạm đủ lớn và nút có nhãn', (t) async {
+      bigScreen(t);
+      final handle = t.ensureSemantics();
+      final h = Harness(goal: 10000);
+      addTearDown(h.controller.dispose);
+      h.repo.days[DailySteps(h.now, 0).key] = DailySteps(h.now, 2500);
+      await t.runAsync(h.controller.start);
+      await t.pumpWidget(wrap(h.controller));
+      await expectLater(t, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(t, meetsGuideline(labeledTapTargetGuideline));
+      handle.dispose();
+    });
+
     testWidgets('màn mục tiêu: nhập không hợp lệ thì báo lỗi', (t) async {
       bigScreen(t);
       final h = Harness();
@@ -524,7 +670,7 @@ void main() {
       await t.tap(find.text(AppStrings.save));
       await t.pump();
       expect(find.text(AppStrings.goalEmpty), findsOneWidget);
-      expect(h.repo.goalValue, 100); // không lưu gì
+      expect(h.repo.goalValue, 100);
     });
 
     testWidgets('màn mục tiêu: nhập đúng thì lưu và quay về', (t) async {
@@ -551,7 +697,7 @@ void main() {
       );
       await t.tap(find.text('mở'));
       await t.pumpAndSettle();
-      await t.tap(find.text('7.500')); // chọn mục tiêu gợi ý
+      await t.tap(find.text('7.500'));
       await t.pump();
       await t.tap(find.text(AppStrings.save));
       await t.pump();
@@ -575,6 +721,46 @@ void main() {
       await t.pump();
       expect(find.text('Không đọc được dữ liệu (giả lập).'), findsOneWidget);
       expect(find.byType(GoalScreen), findsOneWidget);
+    });
+
+    testWidgets('chế độ demo: 1s +10 bước và nút +1.000 bước đạt mốc 8.000 để thông báo',
+        (t) async {
+      bigScreen(t);
+      final demoSensor = FakeStepSensorService();
+      expect(demoSensor.interval, const Duration(seconds: 1));
+      expect(demoSensor.stepsPerTick, 10);
+
+      final repo = FakeRepository()..goalValue = 8000;
+      final notifier = FakeGoalNotifier();
+      final ctrl = StepsController(
+        sensor: demoSensor,
+        repository: repo,
+        notifier: notifier,
+        clock: () => DateTime(2026, 11, 16, 10),
+      );
+
+      await ctrl.start();
+      await t.pumpWidget(wrap(ctrl));
+
+      expect(find.text(AppStrings.demoAdd1000Button), findsOneWidget);
+
+      await t.pump(const Duration(seconds: 1));
+      expect(demoSensor.currentSteps, 10);
+      await t.pump(const Duration(seconds: 1));
+      expect(ctrl.todaySteps, 10);
+
+      await t.ensureVisible(find.text(AppStrings.demoAdd1000Button));
+      for (var i = 0; i < 8; i++) {
+        await t.tap(find.text(AppStrings.demoAdd1000Button));
+        await t.pump();
+      }
+
+      expect(ctrl.todaySteps, 8010);
+      expect(notifier.shown, 1);
+      expect(notifier.lastNotifiedSteps, 8010);
+
+      ctrl.dispose();
+      await t.pump();
     });
   });
 }

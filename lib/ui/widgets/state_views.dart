@@ -1,16 +1,7 @@
-// FILE NÀY ĐỂ LÀM GÌ: Ba giao diện dùng chung: đang tải, lỗi, chưa có dữ liệu.
-// Người phụ trách: Người 3
-
 import 'package:flutter/material.dart';
 
 import '../strings.dart';
 
-/// NGƯỜI 3. Ba trạng thái bắt buộc của rubric, dùng chung cho mọi màn hình.
-/// Quy ước giữ ổn định cho Người 4, 5: tên lớp và tham số cũ KHÔNG đổi,
-/// chỉ thêm tham số tuỳ chọn. Mỗi trạng thái lỗi/trống đều có lối ra (nút >= 48dp).
-
-/// Căn giữa nội dung; nếu có chiều cao giới hạn thì cho cuộn để KHÔNG tràn khi
-/// người dùng phóng to chữ (textScale lớn) hoặc màn hình nhỏ.
 class _CenteredScrollable extends StatelessWidget {
   const _CenteredScrollable({required this.child});
   final Widget child;
@@ -23,7 +14,6 @@ class _CenteredScrollable extends StatelessWidget {
           padding: const EdgeInsets.all(24),
           child: child,
         );
-        // Đặt trong ListView (chiều cao vô hạn) thì chỉ cần co theo nội dung.
         if (!constraints.hasBoundedHeight) return Center(child: content);
         return SingleChildScrollView(
           child: ConstrainedBox(
@@ -43,7 +33,6 @@ class LoadingView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _CenteredScrollable(
-      // MergeSemantics: trình đọc màn hình đọc "Đang tải…" một lần, không đọc vòng xoay.
       child: MergeSemantics(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -80,7 +69,6 @@ class ErrorView extends StatelessWidget {
         children: [
           ExcludeSemantics(child: Icon(icon, size: 56, color: cs.error)),
           const SizedBox(height: 16),
-          // liveRegion: khi lỗi xuất hiện, trình đọc màn hình đọc ngay.
           Semantics(
             liveRegion: true,
             child: Text(message, textAlign: TextAlign.center),
@@ -109,7 +97,6 @@ class EmptyView extends StatelessWidget {
   final String message;
   final String? hint;
 
-  /// Tuỳ chọn: nút hành động (chỉ hiện khi có CẢ actionLabel lẫn onAction).
   final String? actionLabel;
   final VoidCallback? onAction;
   final IconData icon;
@@ -152,7 +139,6 @@ class EmptyView extends StatelessWidget {
   }
 }
 
-/// Dải báo lỗi nhỏ nằm trong form (đăng nhập/đăng ký). Thêm mới, không ảnh hưởng chỗ khác.
 class InlineErrorBanner extends StatelessWidget {
   const InlineErrorBanner({super.key, required this.message});
   final String message;
