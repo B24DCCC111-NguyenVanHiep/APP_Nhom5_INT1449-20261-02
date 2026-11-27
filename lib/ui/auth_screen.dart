@@ -1,53 +1,20 @@
-// FILE NÀY ĐỂ LÀM GÌ: Màn hình Đăng nhập / Đăng ký tài khoản cục bộ (Offline).
-// Người phụ trách: Người 5
-
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:path/path.dart' as p;
-import 'package:sqflite/sqflite.dart';
+import 'package:provider/provider.dart';
 
-import 'home_screen.dart';
-
-/// Thông tin người dùng
-class AppUser {
-  const AppUser({
-    required this.id,
-    required this.name,
-    required this.email,
-    this.isGuest = false,
-  });
-
-  final String id;
-  final String name;
-  final String email;
-  final bool isGuest;
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'email': email,
-        'isGuest': isGuest,
-      };
-
-  factory AppUser.fromJson(Map<String, dynamic> json) => AppUser(
-        id: json['id'] as String? ?? 'guest_id',
-        name: json['name'] as String? ?? 'Khách',
-        email: json['email'] as String? ?? '',
-        isGuest: json['isGuest'] as bool? ?? false,
-      );
-}
+import '../data/auth_repository.dart';
+import '../logic/auth_controller.dart';
+import '../models/app_user.dart';
+import 'stepflow_theme.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({
     super.key,
-    this.allowGuest = true,
-    this.onAuthenticated,
+    this.repository,
+    this.initialRegisterMode = false,
   });
 
-  final bool allowGuest;
-  final ValueChanged<AppUser>? onAuthenticated;
+  final AuthRepository? repository;
+  final bool initialRegisterMode;
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
@@ -55,393 +22,580 @@ class AuthScreen extends StatefulWidget {
 
 class _AuthScreenState extends State<AuthScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _nameCtrl = TextEditingController();
+  final _emailCtrl = TextEditingController();
+  final _passwordCtrl = TextEditingController();
+  final _confirmCtrl = TextEditingController();
 
-  bool _isLogin = true; // true: Đăng nhập, false: Đăng ký
+  late bool _isRegister;
   bool _obscurePassword = true;
-  bool _isLoading = false;
+  bool _obscureConfirm = true;
+  bool _localBusy = false;
+  String? _localError;
 
-  final _nameController = TextEditingController();
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
-  final _confirmPasswordController = TextEditingController();
+  AuthRepository? get _repo {
+    if (widget.repository != null) return widget.repository;
+    try {
+      return Provider.of<AuthRepository>(context, listen: false);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  AuthController? get _controller {
+    try {
+      return Provider.of<AuthController>(context, listen: false);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _isRegister = widget.initialRegisterMode;
+  }
 
   @override
   void dispose() {
-    _nameController.dispose();
-    _emailController.dispose();
-    _passwordController.dispose();
-    _confirmPasswordController.dispose();
+    _nameCtrl.dispose();
+    _emailCtrl.dispose();
+    _passwordCtrl.dispose();
+    _confirmCtrl.dispose();
     super.dispose();
   }
 
-  Future<File?> _getAccountsFile() async {
-    try {
-      final dbPath = await getDatabasesPath();
-      return File(p.join(dbPath, 'user_accounts.json'));
-    } catch (_) {
-      return null;
-    }
+  void _switchMode(bool toRegister) {
+    final busy = _controller?.busy ?? _localBusy;
+    if (_isRegister == toRegister || busy) return;
+    _controller?.clearError();
+    setState(() {
+      _isRegister = toRegister;
+      _localError = null;
+    });
   }
 
-  Future<File?> _getSessionFile() async {
-    try {
-      final dbPath = await getDatabasesPath();
-      return File(p.join(dbPath, 'user_profile.json'));
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<Map<String, dynamic>> _readAccounts() async {
-    try {
-      final file = await _getAccountsFile();
-      if (file != null && await file.exists()) {
-        final content = await file.readAsString();
-        if (content.isNotEmpty) {
-          return jsonDecode(content) as Map<String, dynamic>;
-        }
-      }
-    } catch (_) {}
-    return <String, dynamic>{};
-  }
-
-  Future<void> _saveSession(AppUser user) async {
-    try {
-      final file = await _getSessionFile();
-      if (file == null) return;
-      await file.parent.create(recursive: true);
-      await file.writeAsString(jsonEncode(user.toJson()));
-    } catch (_) {}
-  }
-
-  Future<void> _handleSubmit() async {
-    if (!_formKey.currentState!.validate()) return;
-
-    setState(() => _isLoading = true);
-
-    final email = _emailController.text.trim().toLowerCase();
-    final password = _passwordController.text;
-    final name = _nameController.text.trim();
-
-    try {
-      final accounts = await _readAccounts();
-
-      if (_isLogin) {
-        // --- ĐĂNG NHẬP ---
-        if (!accounts.containsKey(email)) {
-          _showError('Tài khoản email này chưa được đăng ký!');
-          return;
-        }
-
-        final userData = accounts[email] as Map<String, dynamic>;
-        if (userData['password'] != password) {
-          _showError('Mật khẩu không chính xác!');
-          return;
-        }
-
-        final user = AppUser(
-          id: userData['id'] as String? ??
-              'user_${DateTime.now().millisecondsSinceEpoch}',
-          name: userData['name'] as String? ?? 'Người dùng',
-          email: email,
-          isGuest: false,
-        );
-
-        await _saveSession(user);
-        _finishAuth(user);
-      } else {
-        // --- ĐĂNG KÝ ---
-        if (accounts.containsKey(email)) {
-          _showError('Email này đã tồn tại! Vui lòng chọn đăng nhập.');
-          return;
-        }
-
-        final newId = 'user_${DateTime.now().millisecondsSinceEpoch}';
-        accounts[email] = {
-          'id': newId,
-          'name': name,
-          'password': password,
-          'created_at': DateTime.now().toIso8601String(),
-        };
-
-        final file = await _getAccountsFile();
-        if (file != null) {
-          await file.parent.create(recursive: true);
-          await file.writeAsString(jsonEncode(accounts));
-        }
-
-        final user =
-            AppUser(id: newId, name: name, email: email, isGuest: false);
-        await _saveSession(user);
-        _finishAuth(user);
-      }
-    } catch (e) {
-      _showError('Đã có lỗi xảy ra: $e');
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
-  }
-
-  /// Nút bấm: Dùng ở dạng khách
-  Future<void> _continueAsGuest() async {
-    final guest = AppUser(
-      id: 'guest_${DateTime.now().millisecondsSinceEpoch}',
-      name: 'Khách',
-      email: '',
-      isGuest: true,
-    );
-    await _saveSession(guest);
-    _finishAuth(guest);
-  }
-
-  void _finishAuth(AppUser user) {
+  void _onManualAuthSuccess(AppUser? user) {
     if (!mounted) return;
-    if (widget.onAuthenticated != null) {
-      widget.onAuthenticated!(user);
-    }
     if (Navigator.of(context).canPop()) {
-      Navigator.of(context).pop(user);
-    } else {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
-      );
+      Navigator.of(context).pop<AppUser?>(user);
     }
   }
 
-  void _showError(String message) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: Colors.red.shade700,
+  Future<void> _submitForm() async {
+    final ctrl = _controller;
+    if ((ctrl?.busy ?? false) || _localBusy) return;
+
+    ctrl?.clearError();
+    setState(() => _localError = null);
+
+    final valid = _formKey.currentState?.validate() ?? false;
+    if (!valid) return;
+
+    final name = _nameCtrl.text.trim();
+    final email = _emailCtrl.text.trim();
+    final password = _passwordCtrl.text;
+    final confirmPassword = _confirmCtrl.text;
+
+    if (ctrl != null) {
+      if (_isRegister) {
+        await ctrl.signUp(
+          displayName: name,
+          email: email,
+          password: password,
+          confirmPassword: confirmPassword,
+        );
+      } else {
+        await ctrl.signIn(
+          email: email,
+          password: password,
+        );
+      }
+      return;
+    }
+
+    final repo = _repo;
+    if (repo == null) return;
+
+    setState(() => _localBusy = true);
+    try {
+      final account = _isRegister
+          ? await repo.register(
+              name: name,
+              email: email,
+              password: password,
+            )
+          : await repo.login(
+              email: email,
+              password: password,
+            );
+      if (!mounted) return;
+      setState(() => _localBusy = false);
+      _onManualAuthSuccess(account);
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _localBusy = false;
+        _localError = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _localBusy = false;
+        _localError = 'Đã có lỗi xảy ra. Vui lòng thử lại.';
+      });
+    }
+  }
+
+  InputDecoration _buildInputDecoration({
+    required String label,
+    required String hint,
+    required IconData prefixIcon,
+    Widget? suffixIcon,
+  }) {
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      labelStyle: const TextStyle(
+        fontSize: 13,
+        color: StepFlowTheme.textSecondary,
+      ),
+      hintStyle: const TextStyle(
+        fontSize: 13,
+        color: Color(0xFF94A3B8),
+      ),
+      filled: true,
+      fillColor: const Color(0xFFF8FAFC),
+      prefixIcon: Icon(
+        prefixIcon,
+        size: 20,
+        color: StepFlowTheme.primaryDark,
+      ),
+      suffixIcon: suffixIcon,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: StepFlowTheme.border),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(color: StepFlowTheme.border),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: const BorderSide(
+          color: StepFlowTheme.primary,
+          width: 1.6,
+        ),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: Colors.red.shade600),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: Colors.red.shade600, width: 1.6),
+      ),
+    );
+  }
+
+  Widget _buildTopHeader(bool isBusy) {
+    final canPop = Navigator.of(context).canPop();
+    return Row(
+      children: [
+        if (canPop) ...[
+          IconButton(
+            tooltip: 'Quay lại',
+            onPressed: isBusy ? null : () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.arrow_back_rounded, size: 20),
+            style: IconButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: StepFlowTheme.textPrimary,
+              side: const BorderSide(color: StepFlowTheme.border),
+            ),
+          ),
+          const SizedBox(width: 10),
+        ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'STEPFLOW',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.2,
+                  color: StepFlowTheme.primaryDark,
+                ),
+              ),
+              Text(
+                _isRegister ? 'Tạo tài khoản' : 'Đăng nhập',
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  color: StepFlowTheme.textPrimary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildModeSwitcher() {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF1F5F9),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: StepFlowTheme.border),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _ModeTabButton(
+              label: 'Đăng nhập',
+              selected: !_isRegister,
+              onTap: () => _switchMode(false),
+            ),
+          ),
+          Expanded(
+            child: _ModeTabButton(
+              label: 'Đăng ký',
+              selected: _isRegister,
+              onTap: () => _switchMode(true),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNoticeBanner({
+    required String message,
+    required bool isWarning,
+  }) {
+    final bg = isWarning ? Colors.amber.shade50 : Colors.red.shade50;
+    final border = isWarning ? Colors.amber.shade300 : Colors.red.shade200;
+    final fg = isWarning ? Colors.amber.shade900 : Colors.red.shade700;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            isWarning
+                ? Icons.info_outline_rounded
+                : Icons.error_outline_rounded,
+            size: 18,
+            color: fg,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: fg,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAuthCard({
+    required bool isBusy,
+    required String? errorMessage,
+    required String? kickOutMessage,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: StepFlowTheme.border),
+      ),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(9),
+                  decoration: const BoxDecoration(
+                    color: StepFlowTheme.primarySoft,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    _isRegister
+                        ? Icons.person_add_alt_1_rounded
+                        : Icons.verified_user_rounded,
+                    size: 20,
+                    color: StepFlowTheme.primaryDark,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Tài khoản StepFlow',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                          color: StepFlowTheme.textPrimary,
+                        ),
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        'Đăng nhập để theo dõi bước chân, tạo nhóm & xem bảng xếp hạng',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: StepFlowTheme.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+
+            if (kickOutMessage != null && kickOutMessage.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              _buildNoticeBanner(message: kickOutMessage, isWarning: true),
+            ],
+
+            const SizedBox(height: 16),
+            _buildModeSwitcher(),
+            const SizedBox(height: 18),
+
+            if (_isRegister) ...[
+              TextFormField(
+                controller: _nameCtrl,
+                enabled: !isBusy,
+                textInputAction: TextInputAction.next,
+                textCapitalization: TextCapitalization.words,
+                onChanged: (_) => _controller?.clearError(),
+                decoration: _buildInputDecoration(
+                  label: 'Tên hiển thị',
+                  hint: 'VD: Nguyễn Minh Anh',
+                  prefixIcon: Icons.person_outline_rounded,
+                ),
+                validator: (val) =>
+                    _isRegister ? AuthController.validateName(val) : null,
+              ),
+              const SizedBox(height: 12),
+            ],
+
+            TextFormField(
+              controller: _emailCtrl,
+              enabled: !isBusy,
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.next,
+              autocorrect: false,
+              onChanged: (_) => _controller?.clearError(),
+              decoration: _buildInputDecoration(
+                label: 'Email',
+                hint: 'tenban@email.com',
+                prefixIcon: Icons.mail_outline_rounded,
+              ),
+              validator: AuthController.validateEmail,
+            ),
+            const SizedBox(height: 12),
+
+            TextFormField(
+              controller: _passwordCtrl,
+              enabled: !isBusy,
+              obscureText: _obscurePassword,
+              textInputAction:
+                  _isRegister ? TextInputAction.next : TextInputAction.done,
+              onChanged: (_) => _controller?.clearError(),
+              onFieldSubmitted: _isRegister ? null : (_) => _submitForm(),
+              decoration: _buildInputDecoration(
+                label: 'Mật khẩu',
+                hint: _isRegister
+                    ? 'Ít nhất ${AuthController.minPasswordLength} ký tự'
+                    : 'Nhập mật khẩu của bạn',
+                prefixIcon: Icons.lock_outline_rounded,
+                suffixIcon: IconButton(
+                  tooltip: _obscurePassword ? 'Hiện mật khẩu' : 'Ẩn mật khẩu',
+                  onPressed: () {
+                    setState(() => _obscurePassword = !_obscurePassword);
+                  },
+                  icon: Icon(
+                    _obscurePassword
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    size: 20,
+                    color: StepFlowTheme.textSecondary,
+                  ),
+                ),
+              ),
+              validator: (val) {
+                if (!_isRegister) {
+                  return (val == null || val.isEmpty)
+                      ? 'Vui lòng nhập mật khẩu'
+                      : null;
+                }
+                return AuthController.validatePassword(val);
+              },
+            ),
+
+            if (_isRegister) ...[
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _confirmCtrl,
+                enabled: !isBusy,
+                obscureText: _obscureConfirm,
+                textInputAction: TextInputAction.done,
+                onChanged: (_) => _controller?.clearError(),
+                onFieldSubmitted: (_) => _submitForm(),
+                decoration: _buildInputDecoration(
+                  label: 'Xác nhận mật khẩu',
+                  hint: 'Nhập lại mật khẩu',
+                  prefixIcon: Icons.lock_reset_rounded,
+                  suffixIcon: IconButton(
+                    tooltip: _obscureConfirm ? 'Hiện mật khẩu' : 'Ẩn mật khẩu',
+                    onPressed: () {
+                      setState(() => _obscureConfirm = !_obscureConfirm);
+                    },
+                    icon: Icon(
+                      _obscureConfirm
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      size: 20,
+                      color: StepFlowTheme.textSecondary,
+                    ),
+                  ),
+                ),
+                validator: (val) =>
+                    AuthController.validateConfirm(_passwordCtrl.text, val),
+              ),
+            ],
+
+            if (errorMessage != null && errorMessage.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              _buildNoticeBanner(message: errorMessage, isWarning: false),
+            ],
+
+            const SizedBox(height: 18),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: StepFlowTheme.primary,
+                foregroundColor: Colors.white,
+                minimumSize: const Size.fromHeight(48),
+                shape: const StadiumBorder(),
+                elevation: 0,
+              ),
+              onPressed: isBusy ? null : _submitForm,
+              child: isBusy
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Text(
+                      _isRegister ? 'Tạo tài khoản' : 'Đăng nhập',
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final canPop = Navigator.of(context).canPop();
+    AuthController? watchedCtrl;
+    try {
+      watchedCtrl = context.watch<AuthController>();
+    } catch (_) {}
+
+    final isBusy = watchedCtrl?.busy ?? _localBusy;
+    final errorMessage = watchedCtrl?.formError ?? _localError;
+    final kickOutMessage = watchedCtrl?.kickOutMessage;
 
     return Scaffold(
-      appBar: canPop
-          ? AppBar(
-              title: Text(_isLogin ? 'Đăng nhập' : 'Đăng ký'),
-            )
-          : null,
+      backgroundColor: StepFlowTheme.background,
       body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Logo
-                  const Icon(
-                    Icons.directions_walk_rounded,
-                    size: 80,
-                    color: Colors.green,
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Tiêu đề
-                  Text(
-                    'Step Tracker',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: Colors.green.shade800,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    _isLogin
-                        ? 'Đăng nhập để lưu tiến trình và thi đấu'
-                        : 'Tạo tài khoản theo dõi bước chân',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.grey, fontSize: 14),
-                  ),
-                  const SizedBox(height: 32),
-
-                  // Ô Tên (khi đăng ký)
-                  if (!_isLogin) ...[
-                    TextFormField(
-                      controller: _nameController,
-                      decoration: const InputDecoration(
-                        labelText: 'Họ và tên',
-                        prefixIcon: Icon(Icons.person_outline),
-                        border: OutlineInputBorder(),
-                      ),
-                      validator: (val) {
-                        if (val == null || val.trim().isEmpty) {
-                          return 'Vui lòng nhập họ và tên';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-
-                  // Ô Email
-                  TextFormField(
-                    controller: _emailController,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(
-                      labelText: 'Email',
-                      prefixIcon: Icon(Icons.email_outlined),
-                      border: OutlineInputBorder(),
-                    ),
-                    validator: (val) {
-                      if (val == null || val.trim().isEmpty) {
-                        return 'Vui lòng nhập email';
-                      }
-                      if (!val.contains('@') || !val.contains('.')) {
-                        return 'Email không hợp lệ';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Ô Mật khẩu
-                  TextFormField(
-                    controller: _passwordController,
-                    obscureText: _obscurePassword,
-                    decoration: InputDecoration(
-                      labelText: 'Mật khẩu',
-                      prefixIcon: const Icon(Icons.lock_outline),
-                      border: const OutlineInputBorder(),
-                      suffixIcon: IconButton(
-                        icon: Icon(
-                          _obscurePassword
-                              ? Icons.visibility_off
-                              : Icons.visibility,
-                        ),
-                        onPressed: () =>
-                            setState(() => _obscurePassword = !_obscurePassword),
-                      ),
-                    ),
-                    validator: (val) {
-                      if (val == null || val.isEmpty) {
-                        return 'Vui lòng nhập mật khẩu';
-                      }
-                      if (val.length < 6) {
-                        return 'Mật khẩu phải từ 6 ký tự trở lên';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Xác nhận mật khẩu (khi đăng ký)
-                  if (!_isLogin) ...[
-                    TextFormField(
-                      controller: _confirmPasswordController,
-                      obscureText: _obscurePassword,
-                      decoration: const InputDecoration(
-                        labelText: 'Xác nhận mật khẩu',
-                        prefixIcon: Icon(Icons.lock_reset),
-                        border: OutlineInputBorder(),
-                      ),
-                      validator: (val) {
-                        if (val != _passwordController.text) {
-                          return 'Mật khẩu xác nhận không khớp';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-
-                  const SizedBox(height: 8),
-
-                  // Nút Đăng nhập / Đăng ký (Vùng chạm >= 48dp)
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(50),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                    onPressed: _isLoading ? null : _handleSubmit,
-                    child: _isLoading
-                        ? const SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              color: Colors.white,
-                            ),
-                          )
-                        : Text(
-                            _isLogin ? 'Đăng nhập' : 'Đăng ký tài khoản',
-                            style: const TextStyle(fontSize: 16),
-                          ),
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Đổi qua lại Đăng nhập / Đăng ký (Vùng chạm >= 48dp)
-                  TextButton(
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size.fromHeight(48),
-                    ),
-                    onPressed: () {
-                      setState(() {
-                        _isLogin = !_isLogin;
-                        _formKey.currentState?.reset();
-                      });
-                    },
-                    child: Text(
-                      _isLogin
-                          ? 'Chưa có tài khoản? Đăng ký ngay'
-                          : 'Đã có tài khoản? Đăng nhập',
-                    ),
-                  ),
-
-                  // NÚT BẤM: DÙNG Ở DẠNG KHÁCH (chỉ hiện khi cho phép khách)
-                  if (widget.allowGuest) ...[
-                    const SizedBox(height: 16),
-                    const Row(
-                      children: [
-                        Expanded(child: Divider()),
-                        Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 12),
-                          child: Text('HOẶC',
-                              style:
-                                  TextStyle(color: Colors.grey, fontSize: 12)),
-                        ),
-                        Expanded(child: Divider()),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(50),
-                        side: BorderSide(
-                            color: Colors.green.shade700, width: 1.5),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      onPressed: _continueAsGuest,
-                      icon:
-                          const Icon(Icons.person_outline, color: Colors.green),
-                      label: Text(
-                        'Dùng ở dạng khách',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.green.shade800,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+          children: [
+            _buildTopHeader(isBusy),
+            const SizedBox(height: 16),
+            _buildAuthCard(
+              isBusy: isBusy,
+              errorMessage: errorMessage,
+              kickOutMessage: kickOutMessage,
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ModeTabButton extends StatelessWidget {
+  const _ModeTabButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? Colors.white : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.04),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
+                ]
+              : null,
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: selected ? FontWeight.bold : FontWeight.w600,
+            color: selected
+                ? StepFlowTheme.primaryDark
+                : StepFlowTheme.textSecondary,
           ),
         ),
       ),
