@@ -1,5 +1,3 @@
-// FILE NÀY ĐỂ LÀM GÌ: Kiểm tra thống kê.
-// Người phụ trách: Người 4
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:step_tracker/data/step_repository.dart';
@@ -7,7 +5,6 @@ import 'package:step_tracker/models/daily_steps.dart';
 import 'package:step_tracker/logic/stats_calculator.dart';
 import 'package:step_tracker/ui/chart_screen.dart' show ChartScreen;
 
-/// Mock repository dùng đúng hợp đồng của nhóm, không cần SQLite/cảm biến.
 class _FakeStepRepository implements StepRepository {
   _FakeStepRepository({List<DailySteps>? history}) : history = history ?? [];
 
@@ -57,12 +54,6 @@ class _FakeStepRepository implements StepRepository {
 
   @override
   Future<void> setLastSensorValue(int value) async {}
-
-  @override
-  Future<DateTime?> getLastGoalNotifiedDay() async => null;
-
-  @override
-  Future<void> setLastGoalNotifiedDay(DateTime day) async {}
 }
 
 void main() {
@@ -240,6 +231,25 @@ void main() {
           isTrue);
     });
 
+    testWidgets('Chế độ Ngày: truy vấn đúng một ngày và hiện tiến độ',
+        (tester) async {
+      final repo = _FakeStepRepository(
+        history: [DailySteps(today, 5000)],
+      );
+      await tester.pumpWidget(MaterialApp(
+        home: ChartScreen(repository: repo, referenceDate: today),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Ngày').first);
+      await tester.pumpAndSettle();
+      expect(repo.queries.last.$1, today);
+      expect(repo.queries.last.$2, today);
+      expect(find.text('Tiến độ trong ngày'), findsOneWidget);
+      expect(find.text('Số bước trong ngày'), findsOneWidget);
+      expect(find.text('5.000'), findsWidgets);
+    });
+
     testWidgets('Không có lịch sử: hiện thông báo và ngày đạt mục tiêu 0/7',
         (tester) async {
       final repo = _FakeStepRepository();
@@ -286,7 +296,6 @@ void main() {
             rect.top + 150,
           );
 
-      // 16/11: có 10.000 bước, đã đạt mục tiêu 8.000.
       await tester.tapAt(centerOfDay(6));
       await tester.pump();
       expect(
@@ -299,7 +308,6 @@ void main() {
       expect(find.text('10.000 bước'), findsOneWidget);
       expect(find.text('Đã đạt mục tiêu'), findsOneWidget);
 
-      // 15/11: không có bản ghi gốc, được điền thành 0 bước.
       await tester.tapAt(centerOfDay(5));
       await tester.pump();
       expect(
@@ -316,8 +324,8 @@ void main() {
     testWidgets('Tooltip phân biệt ngày gần đạt màu vàng và thấp màu đỏ',
         (tester) async {
       final repo = _FakeStepRepository(history: [
-        DailySteps(today, 6400), // 80%: vàng.
-        DailySteps(DateTime(2026, 11, 15), 6399), // Dưới 80%: đỏ.
+        DailySteps(today, 6400),
+        DailySteps(DateTime(2026, 11, 15), 6399),
       ]);
       await tester.pumpWidget(MaterialApp(
         home: ChartScreen(repository: repo, referenceDate: today),
