@@ -1,10 +1,6 @@
-// FILE NÀY ĐỂ LÀM GÌ: Kiểm tra bảng xếp hạng đúng thứ tự và cập nhật theo ID.
-// Người phụ trách: Người 5
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:step_tracker/data/friends_repository.dart';
 
-// NGƯỜI 5.
 void main() {
   group('FakeFriendsRepository tests (Lưu theo ID)', () {
     test('bảng xếp hạng sắp theo số bước giảm dần', () async {
@@ -45,18 +41,15 @@ void main() {
       final repo = FakeFriendsRepository({});
       const userId = 'user_unique_123';
 
-      // Lần 1: đặt tên "Hiệp"
       await repo.submitMySteps('NHOM1', userId, 'Hiệp', 8000);
       var list = await repo.leaderboard('NHOM1');
       expect(list.length, 1);
       expect(list.first.name, 'Hiệp');
       expect(list.first.steps, 8000);
 
-      // Lần 2: đổi tên thành "Nguyễn Văn Hiệp", tăng bước lên 10000
       await repo.submitMySteps('NHOM1', userId, 'Nguyễn Văn Hiệp', 10000);
       list = await repo.leaderboard('NHOM1');
 
-      // Vẫn chỉ có đúng 1 người trong nhóm, tên và bước được cập nhật
       expect(list.length, 1);
       expect(list.first.id, userId);
       expect(list.first.name, 'Nguyễn Văn Hiệp');
