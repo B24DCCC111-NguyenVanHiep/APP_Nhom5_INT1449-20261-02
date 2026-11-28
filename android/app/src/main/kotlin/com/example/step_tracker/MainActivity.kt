@@ -12,7 +12,6 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 
 class MainActivity : FlutterActivity() {
-    private val stepDetectorChannel = "com.example.step_tracker/step_detector"
     private val stepCounterChannel = "com.example.step_tracker/step_counter"
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -21,9 +20,6 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
-
-        // STEP_DETECTOR: mỗi bước chân phát ngay 1 sự kiện (+1).
-        registerSensorChannel(messenger, stepDetectorChannel, Sensor.TYPE_STEP_DETECTOR) { 1 }
 
         // STEP_COUNTER: tổng bước cộng dồn của máy. Tự đăng ký với độ trễ báo cáo = 0
         // (thư viện pedometer dùng mặc định nên phần cứng có thể gộp lô, trễ rất lâu).

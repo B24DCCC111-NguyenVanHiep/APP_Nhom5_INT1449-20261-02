@@ -214,6 +214,16 @@ void main() {
       expect(h.repo.lastSensor, 20);
     });
 
+    test('mốc cũ cao hơn cảm biến một chút (lắc máy) thì không cộng cả số đếm', () async {
+      final h = Harness();
+      h.repo.lastSensor = 5030;
+      await h.controller.start();
+      h.sensor.emit(5000);
+      await pumpEventQueue();
+      expect(h.controller.todaySteps, 0);
+      expect(h.repo.lastSensor, 5000);
+    });
+
     test('bước đến dồn dập vẫn được xử lý tuần tự, không đếm sai', () async {
       final h = Harness(goal: 100000);
       h.repo.lastSensor = 0;
