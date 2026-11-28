@@ -19,40 +19,27 @@ class StepSensorException implements Exception {
 class PedometerSensorService implements StepSensorService {
   PedometerSensorService({
     Stream<StepCount> Function()? stepCountStream,
-    Stream<dynamic> Function()? instantStepStream,
     Stream<dynamic> Function()? nativeCounterStream,
     Future<PermissionStatus> Function()? checkPermission,
     Future<PermissionStatus> Function()? askPermission,
     bool? isSupported,
   })  : _stepCountStream = stepCountStream ?? _defaultStepCountStream,
-        _instantStepStream = instantStepStream ?? _defaultInstantStepStream,
         _nativeCounterStream = nativeCounterStream ?? _defaultNativeCounterStream,
         _checkPermission = checkPermission ?? _defaultCheckPermission,
         _askPermission = askPermission ?? _defaultAskPermission,
         _isSupported = isSupported ?? !kIsWeb;
-
-  static const EventChannel _instantStepChannel =
-      EventChannel('com.example.step_tracker/step_detector');
 
   static const EventChannel _nativeCounterChannel =
       EventChannel('com.example.step_tracker/step_counter');
 
   final Stream<StepCount> Function() _stepCountStream;
   final Stream<dynamic> Function() _nativeCounterStream;
-  final Stream<dynamic> Function() _instantStepStream;
   final Future<PermissionStatus> Function() _checkPermission;
   final Future<PermissionStatus> Function() _askPermission;
   final bool _isSupported;
 
   static Stream<StepCount> _defaultStepCountStream() =>
       Pedometer.stepCountStream;
-
-  static Stream<dynamic> _defaultInstantStepStream() {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
-      return const Stream<dynamic>.empty();
-    }
-    return _instantStepChannel.receiveBroadcastStream();
-  }
 
   static Stream<dynamic> _defaultNativeCounterStream() {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
@@ -86,12 +73,13 @@ class PedometerSensorService implements StepSensorService {
     late final StreamController<int> controller;
     StreamSubscription<StepCount>? counterSub;
     StreamSubscription<dynamic>? nativeCounterSub;
-    StreamSubscription<dynamic>? detectorSub;
 
     int? currentEmittedTotal;
 
+    // Chỉ phát giá trị thật của bộ đếm phần cứng (đã lọc rung lắc), không cộng
+    // thêm bước dự đoán, để mốc lưu xuống luôn khớp với cảm biến.
     void onCounterValue(int steps) {
-      if (currentEmittedTotal == null || steps > currentEmittedTotal!) {
+      if (steps != currentEmittedTotal) {
         currentEmittedTotal = steps;
         if (!controller.isClosed) controller.add(steps);
       }
@@ -122,25 +110,10 @@ class PedometerSensorService implements StepSensorService {
           },
         );
 
-        detectorSub = _instantStepStream().listen(
-          (dynamic stepIncrement) {
-            if (stepIncrement is int &&
-                stepIncrement > 0 &&
-                !controller.isClosed) {
-              final base = currentEmittedTotal;
-              if (base == null) return;
-              currentEmittedTotal = base + stepIncrement;
-              controller.add(currentEmittedTotal!);
-            }
-          },
-          onError: (_) {
-          },
-        );
       },
       onCancel: () async {
         await counterSub?.cancel();
         await nativeCounterSub?.cancel();
-        await detectorSub?.cancel();
       },
     );
 

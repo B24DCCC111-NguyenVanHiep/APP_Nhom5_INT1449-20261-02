@@ -21,6 +21,15 @@ void main() {
       expect(calc.delta(9000, 40), 40);
     });
 
+    test('giảm nhẹ (mốc bị phồng do bước giả khi lắc) thì không cộng', () {
+      expect(calc.delta(5030, 5000), 0);
+      expect(calc.delta(5499, 5000), 0);
+    });
+
+    test('giảm từ ngưỡng trở lên mới coi là khởi động lại', () {
+      expect(calc.delta(5500, 5000), 5000);
+    });
+
     test('máy khởi động lại và cảm biến đang ở 0 thì không tăng', () {
       expect(calc.delta(9000, 0), 0);
     });

@@ -76,7 +76,7 @@ abstract class FriendsRepository {
 }
 
 class FakeFriendsRepository implements FriendsRepository {
-  FakeFriendsRepository([Object? seed]);
+  FakeFriendsRepository([Object? _seed]);
 
   final Map<String, FriendGroupInfo> _groups = <String, FriendGroupInfo>{};
   final Map<String, Map<String, FriendEntry>> _membersByGroup =

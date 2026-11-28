@@ -527,6 +527,7 @@ class _ChartScreenState extends State<ChartScreen> {
   }
 
   Widget _buildChartCard(BuildContext context, StepStatistics stats) {
+    final colors = Theme.of(context).colorScheme;
     return Container(
       decoration: BoxDecoration(
         color: StepFlowTheme.surface,
@@ -616,9 +617,9 @@ class _ChartScreenState extends State<ChartScreen> {
             spacing: 14,
             runSpacing: 6,
             children: [
-              const _LegendDot(color: _achievedColor, label: 'Đạt mục tiêu'),
-              const _LegendDot(color: _nearColor, label: 'Gần đạt'),
-              const _LegendDot(color: _lowColor, label: 'Chưa đạt'),
+              _LegendDot(color: _achievedColor, label: 'Đạt mục tiêu'),
+              _LegendDot(color: _nearColor, label: 'Gần đạt'),
+              _LegendDot(color: _lowColor, label: 'Chưa đạt'),
               _LegendDash(
                 color: StepFlowTheme.textSecondary,
                 label: 'Mục tiêu ${_compactNumber(_goal)}',
